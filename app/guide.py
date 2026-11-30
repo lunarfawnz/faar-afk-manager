@@ -92,9 +92,9 @@ GUIDE = [
         "When a God, Omniscient, Apex or Transcendent catch cutscene plays on any account, the log says so and your phone gets "
         "a notification with the character's name (read from the 'You have caught' message). Each tier can be "
         "switched off under 📱 Phone remote → Notify me about.",
-        "God catches show the name in big text across the screen ('<you> Has just Caught <name> With a 1/<odds> "
-        "Chance!'); the app reads that too, and adds the odds. That font is hard to read, so the name can come "
-        "out slightly wrong; the screenshot always shows it.",
+        "The big '<you> Has just Caught <name> With a 1/<odds> Chance!' text is read too (God catches only show "
+        "that; for the other tiers it's a backup), and the odds are added. That font is hard to read, so a name "
+        "from it can come out slightly wrong; the screenshot always shows it.",
         "Every window is watched for cutscenes about once a second while automation is running. Minimized "
         "windows can't be watched, and the name is read best in bigger windows.",
     ]),

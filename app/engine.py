@@ -94,6 +94,7 @@ class AccState:
     rare_tiers: list = field(default_factory=list)
     rare_upgrade: int = 0
     rare_odds: list = field(default_factory=list)
+    rare_ann: list = field(default_factory=list)
     rare_shot: object = None
     frame_sig: object = None
     frame_same_since: float = 0.0
@@ -753,22 +754,25 @@ class Engine:
                     st.rare_tiers.append(got)
                     st.rare_first = st.rare_first or now
                     st.rare_shot = img  # the reveal with the name on it
-            # God catches announce the name in big text across the screen instead of the box
+            # Backup for every tier: the big "<player> Has just Caught <name> With a 1/<odds> Chance!" text.
+            # God catches only show this; the others normally show the box too, which reads more reliably.
             for who, name, odds in rare.announcement_texts(img):
                 if name and rare.same_player(who, acc.username):
-                    st.rare_reads.append(name)
+                    st.rare_ann.append(name)
                     st.rare_first = st.rare_first or now
-                    st.rare_shot = img
+                    if not st.rare_reads:
+                        st.rare_shot = img
                     if odds:
                         st.rare_odds.append(odds)
-            if st.rare_reads:
+            if st.rare_reads or st.rare_ann:
                 st.next_rare = now + 0.4  # the name is on screen: read it a few more times while it's there
             elif kind != "transcendent" and rare.cutscene(img) == "transcendent":
                 st.rare_upgrade += 1
                 if st.rare_upgrade >= rare.VOTES["transcendent"]:
                     st.rare_pending = ("transcendent", t0)
                     self.log("It's a Transcendent cutscene, not " + rare.TIERS[kind] + ".", acc)
-            if (st.rare_first and now - st.rare_first >= rare.READ_FOR and len(st.rare_reads) >= 3) \
+            if (st.rare_first and now - st.rare_first >= rare.READ_FOR
+                    and len(st.rare_reads) + len(st.rare_ann) >= 3) \
                     or now - t0 > rare.NAME_WAIT:
                 self._rare_done(acc, st, s, st.rare_pending[0])
             return
@@ -781,6 +785,7 @@ class Engine:
         need = rare.VOTES.get(kind, rare.VOTES_DEFAULT)
         if sum(1 for _, k in st.rare_hits if k == kind) >= need:
             st.rare_hits, st.rare_reads, st.rare_tiers, st.rare_upgrade, st.rare_odds = [], [], [], 0, []
+            st.rare_ann = []
             st.rare_pending = (kind, now)
             st.rare_shot = img
             self.log(f"{rare.TIERS[kind]} catch cutscene is playing!", acc)
@@ -792,7 +797,8 @@ class Engine:
                 self.log(f"The catch message says {rare.TIERS[read]}, so it's counted as that.", acc)
                 kind = read
         tier = rare.TIERS[kind]
-        name = rare.best_name(st.rare_reads)
+        name = rare.best_name(st.rare_reads) or rare.best_name(st.rare_ann)  # the box reads better
+        st.rare_ann = []
         odds = max(set(st.rare_odds), key=st.rare_odds.count) if st.rare_odds else ""
         st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
         st.rare_cool = time.time() + rare.COOLDOWN

@@ -9,7 +9,7 @@
 - Settings for one account: ⋯ → Account settings lets an account use its own Selene and Boost items, Hallow's Eve slots, rebirth timer and mutation, while the rest follow the shared Settings.
 - Pause one account: ⋯ → Pause this account only (or the Pause button on your phone) stops the automation on just that account.
 - Phone remote: pause/resume single accounts, today's totals, the rare catch history with screenshots, and each account's cash with a cash-per-hour chart.
-- God catches: the name is now read from the big "<player> Has just Caught <name> With a 1/<odds> Chance!" announcement (only when it names your own account), and the odds are added to the notification.
+- Rare catch names are also read from the big "<player> Has just Caught <name> With a 1/<odds> Chance!" announcement when it names your own account. God catches only show this, and for the other tiers it's a backup if the "You have caught" box doesn't show. The odds are added to the notification.
 
 ### Changes and fixes
 - Rare catch switches are listed in rarity order: God, Omniscient, Apex, Transcendent.
