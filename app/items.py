@@ -51,8 +51,8 @@ def label(shop, item):
     for k, name in (BOOST_ITEMS if shop == "boost" else SELENE_ITEMS):
         if k == item:
             return name
-    return {"character": "the character", "ability": "an ability", "unknown": "an item it doesn't recognise"}.get(
-        item, item)
+    return {"character": "the character", "ability": "an ability", "unknown": "an item it doesn't recognise",
+            "other": "an item it doesn't recognise"}.get(item, item)
 
 
 def _is_panel(px):
@@ -211,6 +211,46 @@ def identify(img, buttons, shop):
     else:
         _fertilizers(img, buttons, out)
     return out
+
+
+def card_title(img, rect, sc):
+    """The card's title text (lower case letters only), or ''."""
+    if not builtin.ocr_ready() or rect is None or rect[1] < 0:
+        return ""
+    sub = _region(img, rect, sc, 0.05, 0.95, 0.0, 0.24)
+    if sub is None or sub.size == 0:
+        return ""
+    f = max(2.0, 2.0 / max(sc, 0.3))
+    big = cv2.resize(sub, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+    a = big.astype(np.int16)
+    tess = builtin._OCR["mod"]
+    best = ""
+    for v in (np.where(a.min(axis=2) > 200, 0, 255).astype(np.uint8), cv2.cvtColor(big, cv2.COLOR_BGR2GRAY)):
+        try:
+            txt = re.sub(r"[^a-z ]", "", tess.image_to_string(v, config="--psm 7").lower()).strip()
+        except Exception:
+            continue
+        if len(txt) > len(best):
+            best = txt
+    return best
+
+
+def title_guess(img, rect, sc, shop):
+    """Names a card from its title when the icon didn't match anything. Returns (key or None, title read)."""
+    import difflib
+    title = card_title(img, rect, sc)
+    flat = title.replace(" ", "")
+    if len(flat) < 4:
+        return None, title
+    best, score = None, 0.0
+    for key, name in (BOOST_ITEMS if shop == "boost" else SELENE_ITEMS):
+        want = re.sub(r"[^a-z]", "", name.lower())
+        want_short = want.replace("potion", "")
+        r = max(difflib.SequenceMatcher(None, flat, want).ratio(),
+                difflib.SequenceMatcher(None, flat, want_short).ratio())
+        if r > score:
+            best, score = key, r
+    return (best if score >= 0.75 else None), title
 
 
 def fertilizer_title(img, rect, sc):

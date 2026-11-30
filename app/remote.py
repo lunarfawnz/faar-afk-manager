@@ -28,10 +28,11 @@ KINDS = {
     "needs_you": "Needs you",
     "disconnects": "Disconnects and rejoins",
     "stopped": "Automation stopped or app crashed",
-    "rare_transcendent": "Transcendent catches",
     "rare_god": "God catches",
     "rare_omniscient": "Omniscient catches",
     "rare_apex": "Apex catches",
+    "rare_transcendent": "Transcendent catches",
+    "summary": "Daily summary",
 }
 CURRENT = None
 
@@ -319,7 +320,14 @@ class Remote:
             from . import win
             alive = bool(a.hwnd) and win.is_window(a.hwnd)
             h = app.engine.hstats.get(a.user_id)
+            from . import stats
+            pts = app.engine.cash.points(a.user_id, 24)
+            rate = stats.per_hour(pts)
             accs.append({
+                "paused": a.user_id in app.engine.paused_accounts,
+                "cash": pts[-1][1] if pts else None,
+                "cash_rate": rate,
+                "own_settings": bool(getattr(a, "overrides", None)),
                 "id": a.user_id, "name": a.username, "alive": alive,
                 "launching": app.is_launching(a),
                 "status": a.status if (alive or a.status != "In game") else "Offline",
@@ -335,6 +343,8 @@ class Remote:
             "push_key": self._pub(),
             "phones": [{"name": x.get("name", "Phone"), "added": x.get("added", "")} for x in self.cfg["subs"]],
             "log_id": app.log_seq,
+            "today": app.summary_text(),
+            "catch_count": len(app.engine.catches.items),
         }
 
     def _pub(self):
@@ -433,6 +443,19 @@ def _handler(remote):
             if path == "/api/log":
                 since = int((q.get("since") or ["0"])[0] or 0)
                 return self._send(200, {"lines": remote.app.log_since(since), "id": remote.app.log_seq})
+            if path == "/api/catches":
+                rows = remote.app.engine.catches.recent(60)
+                return self._send(200, {"catches": [{**{k: e.get(k) for k in ("id", "t", "user", "tier", "name")},
+                                                     "pic": bool(e.get("shot"))} for e in rows]})
+            if path == "/api/catch_img":
+                cid = re.sub(r"\D", "", (q.get("id") or [""])[0])[:20]
+                jpg = remote.app.engine.catches.image(cid)
+                if not jpg:
+                    return self._send(404, {"error": "No picture."})
+                return self._send(200, jpg, "image/jpeg")
+            if path == "/api/cash":
+                uid = int((q.get("id") or ["0"])[0] or 0)
+                return self._send(200, {"points": remote.app.engine.cash.points(uid, 24)})
             if path == "/api/shot":
                 acc = remote.app.find_account(int((q.get("id") or ["0"])[0]))
                 jpg = remote.app.screenshot_jpeg(acc) if acc else None

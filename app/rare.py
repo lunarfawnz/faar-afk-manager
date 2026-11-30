@@ -11,7 +11,7 @@ from . import builtin
 #   god:        "ARE YOU A GOD?", a pink figure on dark purple
 #   transcendent: about a minute of near-black screens with a faint dark-red glow (hell names, kanji,
 #                 white shapes, a red seal, "TRANSCENDENT"), then a pale island under a dark red sky
-TIERS = {"omniscient": "Omniscient", "apex": "Apex", "god": "God", "transcendent": "Transcendent"}
+TIERS = {"god": "God", "omniscient": "Omniscient", "apex": "Apex", "transcendent": "Transcendent"}  # rarity order
 VOTES = {"transcendent": 4}  # it has short red flashes that look like Omniscient, so it needs a longer look
 VOTES_DEFAULT = 2
 VOTE_WINDOW = 15.0
@@ -167,3 +167,59 @@ def best_name(reads):
     if len(final) > 3 and final[-1] in BANG and final[:-1] in names:
         final = final[:-1]
     return final
+
+
+# The big server-wide announcement, e.g. "falselies Has just Caught Yaea Mikko With a 1/71,571 Chance!".
+# God catches show this instead of the "You have caught" box. It's a wide pixel font with a thick black outline
+# whose colour flashes, so the letters are found from their outlines rather than their colour.
+ANNOUNCE_RE = re.compile(r"([A-Za-z0-9_]{3,20})\W{0,3}\s*has\s*just\s*\W?\s*[a-z]?[ao]ught\W{0,2}\s*(.+?)\s+w[il1]th\b",
+                         re.I)
+ODDS_RE = re.compile(r"1\s*[/l|]\s*([\d][\d,\.]{2,})")
+
+
+def _letter_fills(band, thr):
+    dark = (band.max(axis=2) < thr).astype(np.uint8)
+    dark = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats((1 - dark).astype(np.uint8), connectivity=4)
+    keep = np.zeros(n, bool)
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        keep[i] = 3 <= h <= 45 and w <= 60 and a >= 6
+    return keep[lab]
+
+
+def announcement_texts(img):
+    """Readings of the big announcement in this frame, as (catcher, name, odds) tuples."""
+    if img is None or not builtin.ocr_ready():
+        return []
+    h, w = img.shape[:2]
+    band = img[int(h * .30):int(h * .46)]
+    f = 1080.0 / max(1, h)
+    if abs(f - 1) > 0.05:
+        band = cv2.resize(band, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+    tess = builtin._OCR["mod"]
+    out = []
+    for thr in (45, 70):
+        mask = _letter_fills(band, thr)
+        if mask.mean() < 0.01:
+            continue
+        pic = cv2.resize(np.where(mask, 0, 255).astype(np.uint8), None, fx=1.5, fy=1.5,
+                         interpolation=cv2.INTER_NEAREST)
+        try:
+            txt = tess.image_to_string(pic, config="--psm 6")
+        except Exception:
+            continue
+        flat = " ".join(t.strip() for t in txt.splitlines() if t.strip())
+        m = ANNOUNCE_RE.search(flat)
+        if not m:
+            continue
+        name = " ".join(wd for wd in re.findall(r"[A-Za-z']+", m.group(2)) if len(wd) >= 2)
+        odds = ODDS_RE.search(flat[m.end():])
+        out.append((m.group(1), name, odds.group(1).rstrip(".,") if odds else ""))
+    return out
+
+
+def same_player(read, username):
+    import difflib
+    a, b = re.sub(r"\W", "", read.lower()), re.sub(r"\W", "", username.lower())
+    return bool(a) and (a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)

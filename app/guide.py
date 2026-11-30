@@ -85,13 +85,40 @@ GUIDE = [
         "reopened and the Welcome Back pop-up is closed with its X. It retries if the server isn't back yet.",
         "Join Event and Daily Rewards pop-ups are cleared by themselves (Join Event with its X, Daily Rewards "
         "by pressing Claim).",
+        "Frozen windows: with Rejoin on, a window that's 'Not Responding' for 90 seconds, or whose picture hasn't "
+        "changed at all for 10 minutes (Settings → General), is closed and launched again.",
     ]),
     ("Rare catches", [
-        "When a Transcendent, God, Omniscient or Apex catch cutscene plays on any account, the log says so and your phone gets "
+        "When a God, Omniscient, Apex or Transcendent catch cutscene plays on any account, the log says so and your phone gets "
         "a notification with the character's name (read from the 'You have caught' message). Each tier can be "
         "switched off under 📱 Phone remote → Notify me about.",
+        "God catches show the name in big text across the screen ('<you> Has just Caught <name> With a 1/<odds> "
+        "Chance!'); the app reads that too, and adds the odds. That font is hard to read, so the name can come "
+        "out slightly wrong; the screenshot always shows it.",
         "Every window is watched for cutscenes about once a second while automation is running. Minimized "
         "windows can't be watched, and the name is read best in bigger windows.",
+    ]),
+    ("Catches page and daily summary", [
+        "🏆 Catches lists every rare catch with the account, the time and a screenshot of the reveal. Open shows "
+        "the full picture; Delete removes one. The same list is on your phone.",
+        "Today's totals (rare catches, Draculas, rebirths, Selene and Boost buys, rejoins) are at the top of the "
+        "page and on your phone.",
+        "Settings → Daily summary and Discord: once a day at the time you pick, the day's totals are sent to your "
+        "phone, and to Discord if a webhook is set.",
+    ]),
+    ("Discord", [
+        "Your rare catches (account name, character and a screenshot of the reveal) are shared in the FAAR "
+        "Discord server automatically. Turn off 'Share my rare catches in the FAAR Discord' in Settings → "
+        "Daily summary and Discord if you'd rather not. Draculas can be shared too (off by default).",
+        "Only catch text and game screenshots are ever posted, never logins.",
+        "Want posts in a server of your own as well? Paste its webhook link in 'Your own Discord webhook' and "
+        "press Send a test post. That one can also get your Draculas and daily summary.",
+    ]),
+    ("Settings for one account", [
+        "⋯ → Account settings on an account card lets that account use its own Selene and Boost items, Hallow's "
+        "Eve slots, rebirth timer and mutation. Anything left empty follows the Settings page. Accounts with their "
+        "own settings show 'own settings' on your phone.",
+        "⋯ → Pause this account only stops the automation on one account while the others carry on.",
     ]),
     ("Saving CPU and RAM", [
         "Low graphics and lower priority for alts are on the Settings page.",
@@ -103,9 +130,12 @@ GUIDE = [
     ]),
     ("Phone remote", [
         "Control everything from your phone and get notifications (Dracula, pop-ups that need you, "
-        "disconnects, automation stopped, and Transcendent, God, Omniscient or Apex catches, each with its own switch). Open 📱 Phone remote and follow its 4 steps: install Tailscale on "
+        "disconnects, automation stopped, and God, Omniscient, Apex or Transcendent catches, each with its own switch). Open 📱 Phone remote and follow its 4 steps: install Tailscale on "
         "the PC and phone, set a PIN, turn it on, then open the link on your phone and add it to your home "
         "screen.",
+        "On the phone you can also pause or resume a single account, rejoin or launch it, look at today's totals "
+        "and the rare catch history, and see each account's cash with a cash-per-hour chart (read every 10 "
+        "minutes).",
         "It only works inside your own Tailscale network and needs your PIN. Your Roblox logins never leave "
         "this PC.",
     ]),

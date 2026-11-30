@@ -13,3 +13,4 @@ build/
 dist/
 *.spec
 build_tess/
+community_webhook.txt

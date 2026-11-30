@@ -106,6 +106,7 @@ class Account:
         "hallows_eve": False, "anti_afk": True, "rejoin": True, "tile": True,
         "ability": False})
     avatar_url: str = ""
+    overrides: dict = field(default_factory=dict)
 
     pid: int = 0
     hwnd: int = 0
@@ -139,7 +140,8 @@ def load_accounts():
         feats.update(d.get("features") or {})
         out.append(Account(user_id=int(d["user_id"]), username=d["username"],
                            display_name=d.get("display_name", ""), cookie_enc=d.get("cookie_enc", ""),
-                           features=feats, avatar_url=d.get("avatar_url", "")))
+                           features=feats, avatar_url=d.get("avatar_url", ""),
+                           overrides=dict(d.get("overrides") or {})))
     return out
 
 
@@ -195,6 +197,17 @@ DEFAULT_SETTINGS = {
     "notify_rare_god": True,
     "notify_rare_omniscient": True,
     "notify_rare_apex": True,
+    "notify_summary": True,
+    "daily_summary": True,
+    "daily_summary_time": "22:00",
+    "share_catches": True,
+    "share_draculas": False,
+    "discord_webhook": "",
+    "discord_rare": True,
+    "discord_dracula": True,
+    "discord_summary": True,
+    "frozen_restart_min": 10,
+    "track_cash": True,
     "mutation_cycle": True,
     "mutation_word": "dracula",
 

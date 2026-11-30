@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.5.0
+
+### New
+- Catches page: every God, Omniscient, Apex and Transcendent catch is listed with the account, the time and a screenshot of the reveal. It's on your phone too.
+- Daily summary: once a day (you pick the time) your phone gets the day's totals: rare catches, Draculas, rebirths, Selene and Boost buys and rejoins. Today's totals are also shown on the Catches page and your phone.
+- Frozen window restart: with Rejoin on, a Roblox window that's "Not Responding" for 90 seconds, or whose picture hasn't changed at all for 10 minutes, is restarted. The time can be changed or turned off in Settings → General.
+- Settings for one account: ⋯ → Account settings lets an account use its own Selene and Boost items, Hallow's Eve slots, rebirth timer and mutation, while the rest follow the shared Settings.
+- Pause one account: ⋯ → Pause this account only (or the Pause button on your phone) stops the automation on just that account.
+- Phone remote: pause/resume single accounts, today's totals, the rare catch history with screenshots, and each account's cash with a cash-per-hour chart.
+- God catches: the name is now read from the big "<player> Has just Caught <name> With a 1/<odds> Chance!" announcement (only when it names your own account), and the odds are added to the notification.
+
+### Changes and fixes
+- Rare catch switches are listed in rarity order: God, Omniscient, Apex, Transcendent.
+- Shop items the app can't recognise by their picture are now named from the title on their card, so new or unusual items (like the fertilizers) aren't skipped as "other".
+- Fixed: a shop card that was half hidden under the top of the list could be marked as an unknown item and then skipped for the rest of the visit, even after scrolling showed it fully. It's now looked at again once it's in view.
+- When an item really can't be recognised, the log now says what its title reads instead of just "other".
+
 ## v1.4.3
 
 - New: Transcendent catch notifications. The app spots the Transcendent cutscene and reads the character's name like the other rare catches, with its own switch under Phone remote → Notify me about (on by default).

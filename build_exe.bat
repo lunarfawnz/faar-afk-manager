@@ -77,6 +77,15 @@ copy /y "%TESS%\*.dll" "%OUT%\tess\" >NUL
 if exist "%TESS%\LICENSE" copy /y "%TESS%\LICENSE" "%OUT%\tess\TESSERACT_LICENSE.txt" >NUL
 if exist "%TESS%\COPYING" copy /y "%TESS%\COPYING" "%OUT%\tess\TESSERACT_COPYING.txt" >NUL
 
+if not exist "%OUT%\community" mkdir "%OUT%\community"
+if exist "%OUT%\community_webhook.txt" (
+  copy /y "%OUT%\community_webhook.txt" "%OUT%\community\community_webhook.txt" >NUL
+  echo Community Discord webhook found: rare catches will be shared to your server.
+) else (
+  type NUL > "%OUT%\community\community_webhook.txt"
+  echo No community_webhook.txt in "%OUT%": this build has no shared Discord feed.
+)
+
 echo.
 echo Building, this takes a few minutes...
 %PY% -m PyInstaller --noconfirm --clean --onefile --windowed --name "FAAR Manager" ^
@@ -86,6 +95,7 @@ echo Building, this takes a few minutes...
   --add-data "%SRC%assets;assets" ^
   --add-data "%SRC%app\web;app\web" ^
   --add-data "%OUT%\tess;tesseract" ^
+  --add-data "%OUT%\community;community" ^
   --icon "%SRC%assets\icon.ico" ^
   "%SRC%main.py"
 if errorlevel 1 (

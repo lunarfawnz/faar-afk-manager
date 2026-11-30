@@ -1,4 +1,5 @@
 import io
+import re
 import os
 import sys
 import queue
@@ -13,7 +14,7 @@ import cv2
 import requests
 from PIL import Image, ImageTk
 
-from . import win, roblox
+from . import stats, discord_feed, community, win, roblox
 from .engine import Engine
 from .storage import (load_accounts, save_accounts, load_settings, save_settings, Account,
                       DATA_DIR, protect)
@@ -106,6 +107,8 @@ class App(ctk.CTk):
         self.engine.relaunch = self.relaunch_blocking
         self.remote = remote.Remote(self)
         self.engine.notify = self.remote.notify
+        self.engine.feed = self.post_feed
+        threading.Thread(target=self._daily_loop, daemon=True).start()
         roblox.IDENTIFY = self.engine.logwatch.user_for_pid
         threading.Thread(target=self._linker, daemon=True).start()
         self._lowered, self._prio_warned, self._next_trim = set(), set(), time.time() + 120
@@ -126,7 +129,8 @@ class App(ctk.CTk):
         self.content.grid_rowconfigure(0, weight=1)
 
         self._page_makers = {"accounts": AccountsPage, "automation": AutomationPage, "log": LogPage,
-                             "remote": RemotePage, "help": HelpPage}
+                             "remote": RemotePage, "help": HelpPage,
+                             "catches": CatchesPage}
         self.pages = {}
         self._current = None
         self.show("accounts")
@@ -361,6 +365,75 @@ class App(ctk.CTk):
             rows = [r for r in self.log_ring if r[0] > since]
         return [{"id": i, "text": line, "level": lvl} for i, line, lvl in rows[-200:]]
 
+    def post_feed(self, kind, title, body, acc=None, jpeg=None):
+        """Posts catches and Draculas to the Discord webhook from Settings, if it's set and switched on."""
+        s = self.settings
+        who = f"**{acc.username}**: " if acc is not None else ""
+        log = lambda m, lvl="warn": self.log(m, level=lvl)
+        # The shared FAAR server feed: rare catches (and Draculas if switched on), from everyone's app
+        if acc is not None and s.get("share_catches", True) and (
+                kind.startswith("rare_") or (kind == "dracula" and s.get("share_draculas", False))):
+            if community.relay():
+                m = re.match(r"Caught (.+?) \((.+?)\)", body)
+                odds = m.group(2).split(", ", 1)[1] if m and ", " in m.group(2) else ""
+                community.send_relay(kind, acc.username, m.group(1) if m else "",
+                                     odds if m else body, jpeg, log=log)
+            elif community.webhook():
+                discord_feed.send(community.webhook(), title, who + body, kind, jpeg, log=log)
+        # Your own extra webhook, if you set one
+        url = s.get("discord_webhook", "")
+        if not url:
+            return
+        if kind.startswith("rare_") and not s.get("discord_rare", True):
+            return
+        if kind == "dracula" and not s.get("discord_dracula", True):
+            return
+        if kind == "summary" and not s.get("discord_summary", True):
+            return
+        discord_feed.send(url, title, who + body, kind, jpeg, log=log)
+
+    def summary_text(self, date=None):
+        names = {str(a.user_id): a.username for a in self.accounts}
+        return stats.summary_lines(self.engine.daily, names, date)
+
+    def send_summary(self, date=None, test=False):
+        lines = self.summary_text(date)
+        title = "Daily summary" + (" (test)" if test else "")
+        body = "\n".join(lines)
+        self.remote.notify("summary", title, lines[0] if not test else body)
+        self.post_feed("summary", title, body)
+        self.log(f"{title}: " + " | ".join(lines))
+
+    def _daily_loop(self):
+        while True:
+            time.sleep(60)
+            try:
+                s = self.settings
+                if not s.get("daily_summary", True):
+                    continue
+                hh, mm = (int(x) for x in str(s.get("daily_summary_time", "22:00")).split(":")[:2])
+                now = time.localtime()
+                today = time.strftime("%Y-%m-%d", now)
+                if (now.tm_hour, now.tm_min) >= (hh, mm) and s.get("summary_sent") != today:
+                    s["summary_sent"] = today
+                    save_settings(s)
+                    self.send_summary(today)
+            except Exception:
+                pass
+
+    def pause_account(self, acc, paused=None):
+        on = acc.user_id not in self.engine.paused_accounts if paused is None else paused
+        if on:
+            self.engine.paused_accounts.add(acc.user_id)
+            self.log("Paused this account. The others carry on.", acc)
+        else:
+            self.engine.paused_accounts.discard(acc.user_id)
+            self.log("Resumed this account.", acc)
+        page = self.pages.get("accounts")
+        if page is not None:
+            self.ui(page.rebuild)
+        return on
+
     def find_account(self, uid):
         return next((a for a in self.accounts if a.user_id == uid), None)
 
@@ -412,6 +485,9 @@ class App(ctk.CTk):
             acc.hwnd, acc.pid, acc.status = 0, 0, "Offline"
             self.log("Phone remote: closed Roblox.", acc)
             return "Closed."
+        if action in ("pause", "resume"):
+            on = self.pause_account(acc, action == "pause")
+            return "Paused this account." if on else "Resumed this account."
         if action == "rejoin":
             self.log("Phone remote: rejoining.", acc)
 
@@ -448,7 +524,7 @@ class App(ctk.CTk):
                      wraplength=140, justify="left").pack(anchor="w")
 
         self.nav = {}
-        items = [("accounts", "👥   Accounts"), ("automation", "⚙️   Settings"),
+        items = [("accounts", "👥   Accounts"), ("automation", "⚙️   Settings"), ("catches", "🏆   Catches"),
                  ("log", "📜   Activity log"), ("remote", "📱   Phone remote"), ("help", "❓   How to use")]
         for i, (key, label) in enumerate(items):
             b = ctk.CTkButton(sb, text=label, anchor="w", font=F(14), height=42, corner_radius=10,
@@ -853,6 +929,8 @@ class AccountCard(ctk.CTkFrame):
         alive = bool(self.acc.hwnd) and win.is_window(self.acc.hwnd)
         busy = not alive and self.app.is_launching(self.acc)
         st = self.acc.status if (alive or self.acc.status != "In game") else "Offline"
+        if alive and self.acc.user_id in self.app.engine.paused_accounts:
+            st = "Paused (this account only)"
         state = (st, alive, busy)
         if state == getattr(self, "_last_state", None):
             return
@@ -890,6 +968,10 @@ class AccountCard(ctk.CTkFrame):
         m.add_command(label="Test detection (what the app sees)", command=lambda: test_detection(self.app, self.acc))
         m.add_command(label="Link an open Roblox window", command=lambda: LinkWindowDialog(self.app, self.acc))
         m.add_command(label="Update cookie", command=lambda: AddAccountDialog(self.app, self.page))
+        paused = self.acc.user_id in self.app.engine.paused_accounts
+        m.add_command(label="Resume this account" if paused else "Pause this account only",
+                      command=lambda: self.app.pause_account(self.acc))
+        m.add_command(label="Account settings (own shop items...)", command=lambda: AccountSettingsDialog(self.app, self.acc))
         m.add_separator()
         m.add_command(label="Remove account", command=self._remove)
         m.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
@@ -899,6 +981,204 @@ class AccountCard(ctk.CTkFrame):
             self.app.accounts.remove(self.acc)
             self.app.save()
             self.page.rebuild()
+
+
+TIER_COLORS = {"God": "#d633ff", "Omniscient": "#e0262b", "Apex": "#00ceec", "Transcendent": "#ee7503",
+               "Paradox": "#e9c167"}
+
+
+class AccountSettingsDialog(ctk.CTkToplevel):
+    """Per-account choices that override the shared Settings for just this account."""
+
+    def __init__(self, app, acc):
+        super().__init__(app)
+        self.app, self.acc = app, acc
+        self.title(f"Account settings: {acc.username}")
+        self.geometry("620x640")
+        self.configure(fg_color=BG)
+        self.transient(app)
+        own = dict(acc.overrides or {})
+        s = app.settings
+        ctk.CTkLabel(self, text=f"Settings just for {acc.username}", font=F(17, "bold"), text_color=TEXT).pack(
+            anchor="w", padx=20, pady=(18, 2))
+        ctk.CTkLabel(self, text="Anything left on the shared value follows the Settings page. Logins aren't "
+                     "touched here.", font=F(12), text_color=MUTED, wraplength=580, justify="left").pack(
+            anchor="w", padx=20, pady=(0, 8))
+        body = ctk.CTkScrollableFrame(self, fg_color=PANEL, corner_radius=12)
+        body.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+        body.grid_columnconfigure((0, 1), weight=1, uniform="c")
+
+        has_items = any(k.startswith("item_") for k in own)
+        self.own_items = tk.BooleanVar(value=has_items)
+        ctk.CTkSwitch(body, text="Use its own Selene and Boost items", variable=self.own_items,
+                      progress_color=ACCENT, font=F(13), command=self._items_state).grid(
+            row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(12, 6))
+        self.item_vars, self.item_boxes = {}, []
+        for col, (shop, title, rows) in enumerate((("boost", "Boost shop", items.BOOST_ITEMS),
+                                                   ("selene", "Selene", items.SELENE_ITEMS))):
+            ctk.CTkLabel(body, text=title, font=F(13, "bold"), text_color=TEXT).grid(
+                row=1, column=col, sticky="w", padx=12, pady=(4, 2))
+            for i, (k, name) in enumerate(rows):
+                key = items.setting_key(shop, k)
+                v = tk.BooleanVar(value=bool(own.get(key, s.get(key, True))))
+                cb = ctk.CTkCheckBox(body, text=name, variable=v, font=F(12), fg_color=ACCENT,
+                                     hover_color=ACCENT_HI, border_color=BORDER)
+                cb.grid(row=2 + i, column=col, sticky="w", padx=14, pady=2)
+                self.item_vars[key] = v
+                self.item_boxes.append(cb)
+        r = 2 + max(len(items.BOOST_ITEMS), len(items.SELENE_ITEMS)) + 1
+        self.fields = {}
+        for key, label, hint in (
+                ("char_slots", "Hallow's Eve character slots", "Like 2-4."),
+                ("rebirth_every_min", "Try rebirth every (min)", ""),
+                ("mutation_word", "Mutation to wait for", "")):
+            hint = (hint + " " if hint else "") + f"Empty = shared setting (now: {s.get(key, '') or 'not set'})."
+            ctk.CTkLabel(body, text=label, font=F(12), text_color=TEXT).grid(row=r, column=0, sticky="w",
+                                                                            padx=12, pady=(10, 0))
+            v = tk.StringVar(value="" if key not in own else str(own[key]))
+            ctk.CTkEntry(body, textvariable=v, width=180, height=30, fg_color=BG, border_color=BORDER).grid(
+                row=r, column=1, sticky="e", padx=12, pady=(10, 0))
+            ctk.CTkLabel(body, text=hint, font=F(11), text_color=MUTED).grid(row=r + 1, column=0, columnspan=2,
+                                                                            sticky="w", padx=12)
+            self.fields[key] = v
+            r += 2
+        bar = ctk.CTkFrame(self, fg_color="transparent")
+        bar.pack(fill="x", padx=20, pady=(0, 16))
+        self.msg = ctk.CTkLabel(bar, text="", font=F(12), text_color=BAD)
+        self.msg.pack(side="left")
+        pill_button(bar, "Save", self._save, width=100).pack(side="right")
+        ghost_button(bar, "Use shared settings", self._reset, width=160).pack(side="right", padx=8)
+        self._items_state()
+        self.after(150, self.lift)
+
+    def _items_state(self):
+        st = "normal" if self.own_items.get() else "disabled"
+        for cb in self.item_boxes:
+            cb.configure(state=st)
+
+    def _reset(self):
+        self.acc.overrides = {}
+        self.app.save()
+        self.app.log("Account settings cleared: it follows the shared settings again.", self.acc)
+        self.destroy()
+
+    def _save(self):
+        own = {}
+        if self.own_items.get():
+            own.update({k: bool(v.get()) for k, v in self.item_vars.items()})
+        for key, v in self.fields.items():
+            text = v.get().strip()
+            if not text:
+                continue
+            if key == "char_slots" and not hallows.parse_slots(text):
+                self.msg.configure(text="Character slots look wrong (try 2-4 or 3,4,6).")
+                return
+            if key == "rebirth_every_min":
+                try:
+                    text = float(text)
+                except ValueError:
+                    self.msg.configure(text="Rebirth minutes must be a number.")
+                    return
+            own[key] = text
+        self.acc.overrides = own
+        self.app.save()
+        self.app.log("Account settings saved." if own else "Account settings cleared.", self.acc)
+        self.destroy()
+
+
+class CatchesPage(ctk.CTkFrame):
+    """Every rare catch with its screenshot, plus today's totals."""
+
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=BG, corner_radius=0)
+        self.app = app
+        self._seen = None
+        self._imgs = []
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(2, weight=1)
+        head = ctk.CTkFrame(self, fg_color="transparent")
+        head.grid(row=0, column=0, sticky="ew", padx=28, pady=(26, 4))
+        head.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(head, text="Catches", font=F(26, "bold"), text_color=TEXT).grid(row=0, column=0, sticky="w")
+        ghost_button(head, "Refresh", lambda: self.fill(force=True)).grid(row=0, column=1)
+        self.today = ctk.CTkLabel(self, text="", font=F(12), text_color=MUTED, wraplength=760, justify="left",
+                                  anchor="w")
+        self.today.grid(row=1, column=0, sticky="w", padx=28, pady=(0, 8))
+        self.box = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.box.grid(row=2, column=0, sticky="nsew", padx=18, pady=(0, 18))
+        self.box.grid_columnconfigure(0, weight=1)
+        self.fill(force=True)
+        self.after(5000, self._tick)
+
+    def on_show(self):
+        self.fill()
+
+    def _tick(self):
+        try:
+            if self.app._current == "catches":
+                self.fill()
+        finally:
+            self.after(5000, self._tick)
+
+    def fill(self, force=False):
+        rows = self.app.engine.catches.recent(100)
+        key = (len(rows), rows[0]["id"] if rows else "")
+        self.today.configure(text="Today: " + "   ·   ".join(self.app.summary_text()))
+        if key == self._seen and not force:
+            return
+        self._seen = key
+        for w in self.box.winfo_children():
+            w.destroy()
+        self._imgs = []
+        if not rows:
+            ctk.CTkLabel(self.box, text="No rare catches yet. God, Omniscient, Apex and Transcendent catches show "
+                         "up here with a screenshot while automation is running.", font=F(13), text_color=MUTED,
+                         wraplength=640, justify="left").grid(row=0, column=0, sticky="w", padx=10, pady=20)
+            return
+        for i, e in enumerate(rows):
+            card = ctk.CTkFrame(self.box, fg_color=CARD, corner_radius=14, border_width=1, border_color=BORDER)
+            card.grid(row=i, column=0, sticky="ew", padx=8, pady=5)
+            card.grid_columnconfigure(1, weight=1)
+            pic = ctk.CTkLabel(card, text="no picture", width=192, height=108, fg_color=CARD_HI, corner_radius=8,
+                               text_color=MUTED, font=F(11))
+            jpg = self.app.engine.catches.image(e["id"]) if e.get("shot") else None
+            if jpg:
+                try:
+                    im = Image.open(io.BytesIO(jpg))
+                    im.thumbnail((192, 108))
+                    ci = ctk.CTkImage(im, size=im.size)
+                    self._imgs.append(ci)
+                    pic.configure(image=ci, text="")
+                except Exception:
+                    pass
+            pic.grid(row=0, column=0, rowspan=3, padx=12, pady=12)
+            tier = e.get("tier", "")
+            ctk.CTkLabel(card, text=f"{tier} catch", font=F(15, "bold"),
+                         text_color=TIER_COLORS.get(tier, TEXT)).grid(row=0, column=1, sticky="w", pady=(12, 0))
+            ctk.CTkLabel(card, text=e.get("name") or "Name couldn't be read", font=F(14), text_color=TEXT).grid(
+                row=1, column=1, sticky="w")
+            when = time.strftime("%b %d, %I:%M %p", time.localtime(e.get("t", 0)))
+            ctk.CTkLabel(card, text=f"{e.get('user', '')}  ·  {when}", font=F(12), text_color=MUTED).grid(
+                row=2, column=1, sticky="nw", pady=(0, 12))
+            btns = ctk.CTkFrame(card, fg_color="transparent")
+            btns.grid(row=0, column=2, rowspan=3, padx=12)
+            if jpg:
+                ghost_button(btns, "Open", lambda c=e["id"]: self._open(c), width=80).pack(pady=3)
+            ghost_button(btns, "Delete", lambda c=e["id"]: self._delete(c), width=80).pack(pady=3)
+
+    def _open(self, cid):
+        e = next((x for x in self.app.engine.catches.recent(300) if x["id"] == cid), None)
+        if e and e.get("shot"):
+            path = os.path.join(stats.CATCH_DIR, e["shot"])
+            try:
+                os.startfile(path)
+            except Exception:
+                pass
+
+    def _delete(self, cid):
+        if messagebox.askyesno("Delete catch", "Remove this catch and its screenshot from the list?"):
+            self.app.engine.catches.remove(cid)
+            self.fill(force=True)
 
 
 class LinkWindowDialog(ctk.CTkToplevel):
@@ -1168,6 +1448,27 @@ SETTINGS_FORM = [
         ("check_updates", "Check for updates on launch", bool,
          "Looks for a newer release on GitHub when the app opens; shows an Update button in the sidebar "
          "if there is one. It only updates when you click it."),
+        ("frozen_restart_min", "Restart a frozen window after (min, 0 = off)", float,
+         "With Rejoin on, an account whose window is 'Not Responding' for 90 s, or whose picture hasn't changed "
+         "at all for this many minutes, is closed and launched again."),
+        ("track_cash", "Read each account's cash every 10 minutes", bool,
+         "For the cash-per-hour chart on your phone. Only reads the screen, never clicks."),
+    ]),
+    ("Daily summary and Discord", [
+        ("share_catches", "Share my rare catches in the FAAR Discord", bool,
+         "Posts your God, Omniscient, Apex and Transcendent catches (account name, character and a screenshot "
+         "of the reveal) to the FAAR community server. Nothing else is sent, never logins."),
+        ("share_draculas", "Also share my Draculas there", bool, ""),
+        ("daily_summary", "Send a daily summary", bool,
+         "Once a day: rare catches, Draculas, rebirths, Selene and Boost buys, rejoins. Goes to your phone "
+         "(Phone remote) and to your own webhook below if you set one."),
+        ("daily_summary_time", "Send it at (24-hour time, like 22:00)", str, ""),
+        ("discord_webhook", "Your own Discord webhook (optional)", str,
+         "Only if you also want posts in a server of your own (Server Settings → Integrations → Webhooks → "
+         "Copy Webhook URL). Leave empty otherwise."),
+        ("discord_rare", "Post rare catches (with a screenshot)", bool, ""),
+        ("discord_dracula", "Post Draculas", bool, ""),
+        ("discord_summary", "Post the daily summary", bool, ""),
     ]),
 ]
 
@@ -1236,6 +1537,13 @@ class AutomationPage(ctk.CTkFrame):
                     r += 1
             if title == "Auto ability":
                 r = self._ability_controls(card, r)
+            if title == "Daily summary and Discord":
+                row = ctk.CTkFrame(card, fg_color="transparent")
+                row.grid(row=r, column=0, columnspan=2, sticky="w", padx=16, pady=(8, 0))
+                ghost_button(row, "Send a test post", self._test_discord, width=150).pack(side="left", padx=(0, 8))
+                ghost_button(row, "Send today's summary now", lambda: self.app.send_summary(test=True),
+                             width=200).pack(side="left")
+                r += 1
             ctk.CTkFrame(card, fg_color="transparent", height=10).grid(row=r, column=0)
 
     def _ability_controls(self, card, r):
@@ -1323,6 +1631,16 @@ class AutomationPage(ctk.CTkFrame):
         except Exception as e:
             self.app.log(f"Auto ability test failed: {e}", acc, "warn")
 
+    def _test_discord(self):
+        url = self.vars["discord_webhook"][0].get().strip()
+        if not discord_feed.valid(url):
+            self.saved.configure(text="That isn't a Discord webhook link", text_color=BAD)
+            return
+        discord_feed.send(url, "FAAR Manager", "Test post. Rare catches and summaries will show up here.", "test",
+                          log=lambda m, lvl="warn": self.app.log(m, level=lvl))
+        self.saved.configure(text="Test post sent", text_color=GOOD)
+        self.after(2500, lambda: self.saved.configure(text=""))
+
     def _save(self):
         errors = []
         prev_mon = self.app.settings.get("untiled_monitor", 0)
@@ -1336,6 +1654,14 @@ class AutomationPage(ctk.CTkFrame):
                 errors.append(key)
         if self.app.settings.get("char_slots", "").strip() and not hallows.parse_slots(self.app.settings["char_slots"]):
             errors.append("char_slots")
+        hook = self.app.settings.get("discord_webhook", "")
+        if hook and not discord_feed.valid(hook):
+            errors.append("Discord webhook link")
+        try:
+            hh, mm = (int(x) for x in str(self.app.settings.get("daily_summary_time", "")).split(":"))
+            assert 0 <= hh < 24 and 0 <= mm < 60
+        except Exception:
+            errors.append("summary time")
         if errors:
             self.saved.configure(text=f"Check: {', '.join(errors)}", text_color=BAD)
             return

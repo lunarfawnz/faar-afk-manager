@@ -39,7 +39,7 @@ button.good { background: var(--good); color: #0b1a12; font-weight: 600; }
 button.bad { background: var(--bad); color: #fff; font-weight: 600; }
 button:disabled { opacity: .45; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-.btns button { flex: 1; min-width: 80px; }
+.btns button { flex: 1; min-width: 70px; white-space: nowrap; padding: 10px 8px; }
 .name { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status { color: var(--muted); font-size: 13px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -74,6 +74,22 @@ input { font: inherit; font-size: 22px; letter-spacing: .3em; text-align: center
 #toast.show { opacity: 1; }
 .err { color: var(--bad); font-size: 14px; min-height: 20px; margin-top: 10px; }
 .hidden { display: none !important; }
+.today { font-size: 14px; }
+.today div + div { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.cash { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.cash b { color: var(--text); }
+.chart { width: 100%; height: 90px; margin-top: 8px; display: block; }
+.catch { display: flex; gap: 12px; align-items: center; }
+.catch img { width: 112px; height: 63px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--card-hi); flex: none; }
+.catch .tier { font-weight: 700; }
+.tier-God { color: #d633ff; } .tier-Omniscient { color: #e0262b; } .tier-Apex { color: #00ceec; }
+.tier-Transcendent { color: #ee7503; } .tier-Paradox { color: #e9c167; }
+.big { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; align-items: center;
+  justify-content: center; z-index: 9; padding: 12px; }
+.big img { max-width: 100%; max-height: 100%; border-radius: 10px; }
+.pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--card-hi); color: var(--muted);
+  margin-left: 6px; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -107,8 +123,14 @@ input { font: inherit; font-size: 22px; letter-spacing: .3em; text-align: center
     </div>
   </div>
 
+  <h2>Today</h2>
+  <div class="card today" id="today">…</div>
+
   <h2>Accounts</h2>
   <div id="accounts"></div>
+
+  <h2>Rare catches</h2>
+  <div class="card" id="catches"><div class="sub">Loading…</div></div>
 
   <h2>Notifications</h2>
   <div class="card" id="notifCard">
@@ -129,6 +151,7 @@ input { font: inherit; font-size: 22px; letter-spacing: .3em; text-align: center
   <div class="card"><div class="log" id="log"></div></div>
 </div>
 <div id="toast"></div>
+<div class="big hidden" id="big"><img alt=""></div>
 
 <script>
 const $ = (s) => document.querySelector(s);
@@ -191,10 +214,15 @@ function renderAccounts() {
                 `<button class="primary" data-act="launch" data-id="${a.id}">Launch</button>`;
     return `<div class="card">
       <div class="row"><span class="dot ${dotClass(a)}"></span>
-        <div class="grow"><div class="name">${esc(a.name)}</div><div class="status">${esc(a.status || "Offline")}</div></div></div>
+        <div class="grow"><div class="name">${esc(a.name)}${a.own_settings ? '<span class="pill">own settings</span>' : ""}</div>
+          <div class="status">${a.paused && a.alive ? "Paused (this account only)" : esc(a.status || "Offline")}</div></div></div>
       <div class="btns">${main}
         <button data-act="rejoin" data-id="${a.id}">Rejoin</button>
+        <button data-act="${a.paused ? "resume" : "pause"}" data-id="${a.id}" ${a.alive ? "" : "disabled"}>${a.paused ? "▶ Resume" : "⏸ Pause"}</button>
         <button data-shot="${a.id}" ${a.alive ? "" : "disabled"}>📷 View</button></div>
+      ${a.cash != null ? `<div class="cash">Cash <b>${money(a.cash)}</b>${a.cash_rate != null ? ` · <b>+${money(a.cash_rate)}</b>/hour` : ""}
+        · <a href="#" data-chart="${a.id}" style="color:var(--accent-hi)">chart</a></div>
+        <svg class="chart hidden" data-chartbox="${a.id}"></svg>` : ""}
       <div class="chips">${state.features.map(([k, label]) =>
         `<button class="chip ${a.features[k] ? "on" : ""}" data-feat="${k}" data-id="${a.id}">${esc(label)}</button>`).join("")}</div>
       ${a.features.hallows_eve ? `<div class="hall">Hallow's Eve: <b>${h.since || 0}</b> events since the last Dracula
@@ -211,6 +239,13 @@ function renderAccounts() {
     try { const r = await api("/api/account", { id: +b.dataset.id, action: act }); toast(r.msg); setTimeout(refresh, 800); }
     catch (e) { if (e.message !== "login") toast(e.message); }
   });
+  box.querySelectorAll("[data-chart]").forEach((l) => l.onclick = async (ev) => {
+    ev.preventDefault();
+    const svg = box.querySelector(`svg[data-chartbox="${l.dataset.chart}"]`);
+    if (!svg.classList.contains("hidden")) { svg.classList.add("hidden"); openCharts.delete(l.dataset.chart); return; }
+    openCharts.add(l.dataset.chart); drawChart(svg, l.dataset.chart);
+  });
+  for (const id of openCharts) { const svg = box.querySelector(`svg[data-chartbox="${id}"]`); if (svg) drawChart(svg, id); }
   box.querySelectorAll("[data-feat]").forEach((b) => b.onclick = async () => {
     const on = !b.classList.contains("on");
     b.classList.toggle("on", on);
@@ -228,6 +263,55 @@ function renderAccounts() {
     } catch (e) { toast(e.message); }
     b.disabled = false; b.textContent = "📷 View";
   });
+}
+
+const SUFFIX = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td", "Qad", "Qid",
+  "Sxd", "Spd", "Ocd", "Nod", "Vg"];
+function money(v) {
+  if (v == null || !isFinite(v)) return "?";
+  let i = 0; while (Math.abs(v) >= 1000 && i < SUFFIX.length - 1) { v /= 1000; i++; }
+  return "$" + (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, "") + SUFFIX[i];
+}
+const openCharts = new Set();
+async function drawChart(svg, id) {
+  try {
+    const pts = (await api("/api/cash?id=" + id)).points;
+    svg.classList.remove("hidden");
+    if (pts.length < 2) { svg.innerHTML = `<text x="8" y="50" fill="#8a90a6" font-size="13">Not enough readings yet (one every 10 min).</text>`; return; }
+    const W = svg.clientWidth || 320, H = 90, t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+    const lv = pts.map((p) => Math.log10(Math.max(1, p[1]))), lo = Math.min(...lv), hi = Math.max(...lv);
+    const x = (t) => 6 + (W - 12) * (t - t0) / Math.max(1, t1 - t0), y = (v) => H - 14 - (H - 26) * (v - lo) / Math.max(1e-9, hi - lo);
+    const d = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(lv[i]).toFixed(1)}`).join(" ");
+    const hrs = ((t1 - t0) / 3600).toFixed(1);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = `<path d="${d}" fill="none" stroke="#7c5cff" stroke-width="2"/>
+      <text x="6" y="${H - 2}" fill="#8a90a6" font-size="11">${hrs} h ago</text>
+      <text x="${W - 6}" y="${H - 2}" fill="#8a90a6" font-size="11" text-anchor="end">now · ${money(pts[pts.length - 1][1])}</text>`;
+  } catch (e) { if (e.message !== "login") toast(e.message); }
+}
+
+let catchCount = -1;
+async function renderCatches(force) {
+  if (!force && state.catch_count === catchCount) return;
+  catchCount = state.catch_count;
+  const box = $("#catches");
+  try {
+    const rows = (await api("/api/catches")).catches;
+    if (!rows.length) { box.innerHTML = `<div class="sub">No rare catches yet. They show up here with a screenshot.</div>`; return; }
+    box.innerHTML = rows.slice(0, 30).map((c) => `<div class="catch toggle">
+      ${c.pic ? `<img loading="lazy" src="/api/catch_img?id=${esc(c.id)}" data-big="${esc(c.id)}" alt="">` : `<img alt="">`}
+      <div class="grow"><div class="tier tier-${esc(c.tier)}">${esc(c.tier)} catch</div>
+        <div>${esc(c.name || "Name couldn't be read")}</div>
+        <div class="status">${esc(c.user)} · ${new Date(c.t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div></div></div>`).join("");
+    box.querySelectorAll("[data-big]").forEach((i) => i.onclick = () => {
+      const b = $("#big"); b.querySelector("img").src = i.src; b.classList.remove("hidden"); });
+  } catch (e) { if (e.message !== "login") box.innerHTML = `<div class="sub">${esc(e.message)}</div>`; }
+}
+$("#big").onclick = () => $("#big").classList.add("hidden");
+
+function renderToday() {
+  const lines = state.today || [];
+  $("#today").innerHTML = lines.map((l) => `<div>${esc(l)}</div>`).join("") || "Nothing counted today.";
 }
 
 function renderEngine() {
@@ -250,7 +334,7 @@ function renderKinds() {
 async function refresh() {
   try {
     state = await api("/api/state");
-    renderEngine(); renderAccounts(); renderKinds(); pushStatus();
+    renderEngine(); renderToday(); renderAccounts(); renderKinds(); pushStatus(); renderCatches();
     const lg = await api("/api/log?since=" + logId);
     if (lg.lines.length) {
       const box = $("#log"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;

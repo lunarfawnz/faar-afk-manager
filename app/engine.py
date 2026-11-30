@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import win, purchase, builtin, hallows, route, roblox, ability, items, rlogs, storage, popups, money, rare
+from . import win, purchase, builtin, hallows, route, roblox, ability, items, rlogs, storage, popups, money, rare, stats
 
 
 CLICK_HOLD = 0.12
@@ -93,6 +93,13 @@ class AccState:
     rare_first: float = 0.0
     rare_tiers: list = field(default_factory=list)
     rare_upgrade: int = 0
+    rare_odds: list = field(default_factory=list)
+    rare_shot: object = None
+    frame_sig: object = None
+    frame_same_since: float = 0.0
+    hung_since: float = 0.0
+    next_frame_check: float = 0.0
+    next_cash: float = 0.0
     next_sacpop_check: float = 0
     next_hold_check: float = 0
     next_disc_check: float = 0
@@ -144,6 +151,11 @@ class Engine:
         self.press_times = []
         self.logwatch = rlogs.Watcher()
         self.hstats = storage.HallowsStats()
+        self.daily = stats.Daily()
+        self.catches = stats.Catches()
+        self.cash = stats.Cash()
+        self.paused_accounts = set()
+        self.feed = lambda kind, title, body, acc=None, jpeg=None: None
         self.rejoin_times = {}
         self.selene_queue = []
         self.selene_busy = None
@@ -247,12 +259,13 @@ class Engine:
                 self._window_gone(acc, s)
                 continue
             st = self.states.setdefault(acc.user_id, self._new_state(s))
-            if time.time() < st.err_until:
+            if time.time() < st.err_until or acc.user_id in self.paused_accounts:
                 continue
+            sa = account_settings(s, acc)
             try:
-                jobs = self._due_jobs(acc, st, s)
+                jobs = self._due_jobs(acc, st, sa)
                 if jobs:
-                    self._run_jobs(acc, st, s, jobs)
+                    self._run_jobs(acc, st, sa, jobs)
                 st.err_n = 0
             except Abort:
                 pass
@@ -434,6 +447,7 @@ class Engine:
             return
         st.hold = "rejoin"
         acc.status = f"Rejoining ({why})"
+        self.daily.add(acc.user_id, "rejoin")
         if quiet:
             pass
         elif why.startswith("the Roblox window"):
@@ -698,17 +712,30 @@ class Engine:
             t0 = time.time()
             try:
                 s = self.get_settings()
-                if not self._paused.is_set() and any(s.get(f"notify_rare_{k}", True) for k in rare.TIERS):
+                watch = any(s.get(f"notify_rare_{k}", True) for k in rare.TIERS)
+                if not self._paused.is_set():
                     for acc in list(self.get_accounts()):
                         if self._stop.is_set():
                             break
                         if not acc.hwnd or not win.is_window(acc.hwnd):
                             continue
                         st = self.states.get(acc.user_id)
-                        if st is None or time.time() < st.next_rare:
+                        if st is None:
                             continue
-                        st.next_rare = time.time() + (1.0 if st.rare_pending else 0.8)
-                        self._rare_check(acc, st, s, win.capture_window(acc.hwnd))
+                        now = time.time()
+                        img = None
+                        if watch and now >= st.next_rare:
+                            st.next_rare = now + (1.0 if st.rare_pending else 0.8)
+                            img = win.capture_window(acc.hwnd)
+                            self._rare_check(acc, st, s, img)
+                        if now >= st.next_frame_check:
+                            st.next_frame_check = now + 5
+                            if img is None:
+                                img = win.capture_window(acc.hwnd)
+                            self._frozen_check(acc, st, s, img)
+                        if now >= st.next_cash and s.get("track_cash", True):
+                            st.next_cash = now + 600
+                            self._read_cash(acc, img if img is not None else win.capture_window(acc.hwnd))
             except Exception:
                 pass
             time.sleep(max(0.2, 0.8 - (time.time() - t0)))
@@ -725,6 +752,15 @@ class Engine:
                     st.rare_reads.append(name)
                     st.rare_tiers.append(got)
                     st.rare_first = st.rare_first or now
+                    st.rare_shot = img  # the reveal with the name on it
+            # God catches announce the name in big text across the screen instead of the box
+            for who, name, odds in rare.announcement_texts(img):
+                if name and rare.same_player(who, acc.username):
+                    st.rare_reads.append(name)
+                    st.rare_first = st.rare_first or now
+                    st.rare_shot = img
+                    if odds:
+                        st.rare_odds.append(odds)
             if st.rare_reads:
                 st.next_rare = now + 0.4  # the name is on screen: read it a few more times while it's there
             elif kind != "transcendent" and rare.cutscene(img) == "transcendent":
@@ -744,8 +780,9 @@ class Engine:
         st.rare_hits = [(t, k) for t, k in st.rare_hits if now - t < rare.VOTE_WINDOW] + [(now, kind)]
         need = rare.VOTES.get(kind, rare.VOTES_DEFAULT)
         if sum(1 for _, k in st.rare_hits if k == kind) >= need:
-            st.rare_hits, st.rare_reads, st.rare_tiers, st.rare_upgrade = [], [], [], 0
+            st.rare_hits, st.rare_reads, st.rare_tiers, st.rare_upgrade, st.rare_odds = [], [], [], 0, []
             st.rare_pending = (kind, now)
+            st.rare_shot = img
             self.log(f"{rare.TIERS[kind]} catch cutscene is playing!", acc)
 
     def _rare_done(self, acc, st, s, kind):
@@ -756,14 +793,66 @@ class Engine:
                 kind = read
         tier = rare.TIERS[kind]
         name = rare.best_name(st.rare_reads)
-        st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers = None, [], 0.0, []
+        odds = max(set(st.rare_odds), key=st.rare_odds.count) if st.rare_odds else ""
+        st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
         st.rare_cool = time.time() + rare.COOLDOWN
         at = time.strftime("%I:%M %p").lstrip("0")
-        body = (f"Caught {name} ({tier}) at {at}!" if name else
+        what = f"{tier}, 1 in {odds}" if odds else tier
+        body = (f"Caught {name} ({what}) at {at}!" if name else
                 f"An {tier} catch cutscene played at {at}." if tier[0] in "AEIOU" else
                 f"A {tier} catch cutscene played at {at}.")
         self.log(f"Rare catch: {name} ({tier})." if name else f"Rare catch: {tier} (couldn't read the name).", acc)
         self.notify(f"rare_{kind}", f"{tier} catch!", body, acc)
+        jpeg = _jpeg(st.rare_shot)
+        st.rare_shot = None
+        self.daily.add(acc.user_id, f"rare_{kind}")
+        try:
+            self.catches.add(acc.user_id, acc.username, tier, name, jpeg)
+        except Exception:
+            pass
+        self.feed(f"rare_{kind}", f"{tier} catch!", body, acc, jpeg)
+
+    def _frozen_check(self, acc, st, s, img):
+        """Restarts a window that's 'Not Responding' or whose picture hasn't changed at all for a while."""
+        mins = float(s.get("frozen_restart_min", 10) or 0)
+        if mins <= 0 or st.hold or not acc.features.get("rejoin", True) or acc.user_id in self.paused_accounts:
+            st.frame_sig, st.frame_same_since, st.hung_since = None, 0.0, 0.0
+            return
+        now = time.time()
+        if win.is_hung(acc.hwnd):
+            st.hung_since = st.hung_since or now
+        else:
+            st.hung_since = 0.0
+        if img is not None:
+            sig = frame_signature(img)
+            if st.frame_sig is not None and frames_same(st.frame_sig, sig):
+                st.frame_same_since = st.frame_same_since or now
+            else:
+                st.frame_same_since = 0.0
+            st.frame_sig = sig
+        why = ""
+        if st.hung_since and now - st.hung_since >= 90:
+            why = "the window stopped responding"
+        elif st.frame_same_since and now - st.frame_same_since >= mins * 60:
+            why = f"the picture hasn't changed for {mins:g} min"
+        if why:
+            st.frame_sig, st.frame_same_since, st.hung_since = None, 0.0, 0.0
+            self.daily.add(acc.user_id, "frozen")
+            self.log(f"Roblox looks frozen ({why}). Restarting it.", acc, "warn")
+            self.notify("disconnects", "Frozen window", f"Roblox looked frozen ({why}). Restarting it.", acc)
+            self._start_rejoin(acc, st, s, "frozen", quiet=True)
+
+    def _read_cash(self, acc, img):
+        if img is None or st_busy(self, acc):
+            return
+        shots = iter([img, win.capture_window(acc.hwnd), win.capture_window(acc.hwnd),
+                      win.capture_window(acc.hwnd)])
+        try:
+            val, _ = money.read(lambda: next(shots, None), money.cash_box, tries=4)
+        except Exception:
+            val = None
+        if val is not None:
+            self.cash.add(acc.user_id, val[0])
 
     def _hallows_decide(self, acc, st, s, img):
         slots = char_slots(s)
@@ -929,9 +1018,11 @@ class Engine:
         st.ev_log.append((cur, _mut_text(name, short=True)))
         if name == word:
             d = self.hstats.hit(acc.user_id, time.strftime("%Y-%m-%d %H:%M"))
+            self.daily.add(acc.user_id, "dracula")
             self.log(f"Slot {cur} got {word.title()}! ({d['hits']} so far.) The counter is back to 0.", acc)
             self.notify("dracula", f"{word.title()}!", f"Slot {cur} got {word.title()} "
                         f"({d['hits']} so far).", acc)
+            self.feed("dracula", f"{word.title()}!", f"Slot {cur} got {word.title()} ({d['hits']} so far).", acc)
             if not s.get("mutation_cycle", True):
                 st.done = True
                 return []
@@ -1128,6 +1219,7 @@ class Ctx:
     def __init__(self, engine, acc, st, s, interrupted=None):
         self.e, self.acc, self.st, self.s = engine, acc, st, s
         self._intr = interrupted or engine.interrupted
+        self.titles = {}
 
     def log(self, msg, level="info"):
         self.e.log(msg, self.acc, level)
@@ -1359,6 +1451,10 @@ def _buy_everything(ctx, shop="selene"):
                     continue
                 if not builtin.stock_text_visible(img, y, sc, top):
                     continue
+                if item in ("unknown", "other"):
+                    rect = items.card_rect(img, x, y, sc)
+                    if rect is None or rect[1] < top + 4 * sc:
+                        continue  # the card is half hidden under the top of the list; look again after scrolling
                 if _ends_list(shop, item, buttons, ids, x, y, sc):
                     bottom_done = True
                 if not items.wanted(s, shop, item):
@@ -1369,7 +1465,10 @@ def _buy_everything(ctx, shop="selene"):
                         why = ("abilities are never bought" if item == "ability" else
                                "turn on 'Buy items it doesn't recognise' to buy these" if item in ("unknown", "other")
                                else "it's switched off in Settings > Shop items")
-                        ctx.log(f"Skipped {items.label(shop, item)} ({why}).")
+                        seen = ctx.titles.get((round(x), round(y)))
+                        what = items.label(shop, item) + (f' ("{seen}")' if seen and item in ("unknown", "other")
+                                                          else "")
+                        ctx.log(f"Skipped {what} ({why}).")
                     continue
                 now_img = ctx.shot()
                 if not builtin.still_there(now_img, kind, x, y, sc):
@@ -1427,6 +1526,14 @@ def _buy_everything(ctx, shop="selene"):
 def _shop_items(ctx, img, buttons, shop, first_view):
     ids = items.identify(img, buttons, shop)
     names = [n for n, r, f in ids]
+    # Anything the icon didn't match gets a second chance from its title
+    for i, (n, rect, f) in enumerate(ids):
+        if n in ("unknown", "other") and rect is not None:
+            key, title = items.title_guess(img, rect, buttons[i][4], shop)
+            if key:
+                names[i] = key
+            elif title:
+                ctx.titles[(round(buttons[i][1]), round(buttons[i][2]))] = title
     if shop != "selene":
         return names
     slot = items.selene_character_slot(img, buttons, ids) if first_view else None
@@ -1517,6 +1624,7 @@ def do_selene_builtin(ctx):
     if not early and not _builtin_close_x(ctx, builtin.shop_open):
         ctx.log("Couldn't confirm Selene's shop closed.", "warn")
     ctx.log(f"Selene: {total} click(s) on cash/gem buttons, {skipped} item(s) skipped as out of stock/owned.")
+    ctx.e.daily.add(ctx.acc.user_id, "selene_clicks", total)
     return True
 
 
@@ -1555,6 +1663,7 @@ def do_boost_builtin(ctx):
     if not early and not _builtin_close_x(ctx, builtin.shop_open):
         ctx.log("Couldn't confirm the boost shop closed.", "warn")
     ctx.log(f"Boost shop: {total} click(s) on cash/gem buttons, {skipped} item(s) skipped as out of stock/owned.")
+    ctx.e.daily.add(ctx.acc.user_id, "boost_clicks", total)
 
 
 def do_rebirth_builtin(ctx):
@@ -1636,6 +1745,7 @@ def do_rebirth_builtin(ctx):
                 f"Trying again in {ctx.s['rebirth_every_min']} min.")
     else:
         ctx.log("Rebirth clicked and no 'not enough cash' pop-up appeared, so it should have gone through.")
+        ctx.e.daily.add(ctx.acc.user_id, "rebirth")
         if cost is not None and ctx.s.get("rebirth_read_cash", True):
             ctx.wait(1.5)
             new, _ = money.read(ctx.shot, money.cost_box, wait=ctx.wait)
@@ -1695,6 +1805,49 @@ def game_frame(s):
     except (TypeError, ValueError):
         fps = 60.0
     return 1.0 / min(240.0, max(1.0, fps))
+
+
+def account_settings(s, acc):
+    """The shared settings with this account's own choices (Account settings) laid on top."""
+    own = getattr(acc, "overrides", None) or {}
+    if not own:
+        return s
+    merged = dict(s)
+    merged.update({k: v for k, v in own.items() if k in OVERRIDABLE or k.startswith("item_")})
+    return merged
+
+
+OVERRIDABLE = ("buy_unknown_items", "char_slots", "rebirth_every_min", "mutation_word")
+
+
+def st_busy(engine, acc):
+    st = engine.states.get(acc.user_id)
+    return st is None or bool(st.hold) or bool(st.rare_pending)
+
+
+def frame_signature(img):
+    import cv2
+    small = cv2.resize(img, (160, 90), interpolation=cv2.INTER_AREA)
+    return cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.int16)
+
+
+def frames_same(a, b):
+    # A frozen window gives the exact same picture; anything moving anywhere (water, the rod, a timer) differs
+    return a.shape == b.shape and int(np.abs(a - b).max()) <= 3
+
+
+def _jpeg(img, width=960):
+    if img is None:
+        return None
+    try:
+        import cv2
+        h, w = img.shape[:2]
+        if w > width:
+            img = cv2.resize(img, (width, int(h * width / w)), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        return buf.tobytes() if ok else None
+    except Exception:
+        return None
 
 
 def _better_name(old, new, word):

@@ -1,0 +1,193 @@
+"""Things worth remembering between runs: daily counters, the rare catch history and cash readings.
+
+Everything lives in the data folder next to the settings. Nothing here ever holds a login."""
+import json
+import os
+import threading
+import time
+
+from . import storage
+
+DAILY_FILE = os.path.join(storage.DATA_DIR, "daily_stats.json")
+CATCH_FILE = os.path.join(storage.DATA_DIR, "catches.json")
+CATCH_DIR = os.path.join(storage.DATA_DIR, "catches")
+CASH_FILE = os.path.join(storage.DATA_DIR, "cash.json")
+KEEP_DAYS = 31
+KEEP_CATCHES = 300
+CASH_HOURS = 48
+
+# What the daily counters are called in summaries, in the order they're listed
+COUNTERS = [
+    ("rare_god", "God"), ("rare_omniscient", "Omniscient"), ("rare_apex", "Apex"),
+    ("rare_transcendent", "Transcendent"), ("dracula", "Dracula"), ("rebirth", "Rebirths"),
+    ("selene_clicks", "Selene buys"), ("boost_clicks", "Boost buys"), ("rejoin", "Rejoins"),
+    ("frozen", "Frozen windows restarted"),
+]
+
+
+def today():
+    return time.strftime("%Y-%m-%d")
+
+
+def _read(path, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except Exception:
+        return default
+
+
+def _write(path, data):
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+class Daily:
+    """{date: {user_id: {counter: n}}}"""
+
+    def __init__(self, path=None):
+        self.path = path or DAILY_FILE
+        self.lock = threading.RLock()
+        self.data = _read(self.path, {})
+
+    def add(self, uid, key, n=1):
+        if not n:
+            return
+        with self.lock:
+            day = self.data.setdefault(today(), {})
+            row = day.setdefault(str(uid), {})
+            row[key] = row.get(key, 0) + int(n)
+            for old in sorted(self.data)[:-KEEP_DAYS]:
+                self.data.pop(old, None)
+            _write(self.path, self.data)
+
+    def day(self, date=None):
+        with self.lock:
+            return json.loads(json.dumps(self.data.get(date or today(), {})))
+
+    def totals(self, date=None):
+        out = {}
+        for row in self.day(date).values():
+            for k, v in row.items():
+                out[k] = out.get(k, 0) + v
+        return out
+
+
+def summary_lines(daily, names, date=None):
+    """Readable lines for one day: totals, then the accounts with rare catches."""
+    tot = daily.totals(date)
+    parts = [f"{label} {tot[k]}" for k, label in COUNTERS if tot.get(k)]
+    lines = [", ".join(parts) if parts else "Nothing counted today."]
+    for uid, row in daily.day(date).items():
+        rare = [f"{label} {row[k]}" for k, label in COUNTERS[:5] if row.get(k)]
+        if rare:
+            lines.append(f"{names.get(uid, uid)}: " + ", ".join(rare))
+    return lines
+
+
+class Catches:
+    """Rare catch history: newest last. Screenshots are kept as small JPEGs in the catches folder."""
+
+    def __init__(self, path=None, folder=None):
+        self.path = path or CATCH_FILE
+        self.folder = folder or CATCH_DIR
+        self.lock = threading.RLock()
+        self.items = _read(self.path, [])
+
+    def add(self, uid, user, tier, name, jpeg=None):
+        with self.lock:
+            cid = f"{int(time.time() * 1000)}"
+            shot = ""
+            if jpeg:
+                try:
+                    os.makedirs(self.folder, exist_ok=True)
+                    shot = cid + ".jpg"
+                    with open(os.path.join(self.folder, shot), "wb") as f:
+                        f.write(jpeg)
+                except Exception:
+                    shot = ""
+            entry = {"id": cid, "t": int(time.time()), "uid": uid, "user": user, "tier": tier, "name": name,
+                     "shot": shot}
+            self.items.append(entry)
+            for old in self.items[:-KEEP_CATCHES]:
+                self._drop_shot(old)
+            self.items = self.items[-KEEP_CATCHES:]
+            _write(self.path, self.items)
+            return dict(entry)
+
+    def _drop_shot(self, entry):
+        if entry.get("shot"):
+            try:
+                os.remove(os.path.join(self.folder, entry["shot"]))
+            except OSError:
+                pass
+
+    def recent(self, n=100):
+        with self.lock:
+            return [dict(e) for e in self.items[-n:]][::-1]
+
+    def image(self, cid):
+        with self.lock:
+            e = next((x for x in self.items if x["id"] == str(cid)), None)
+        if not e or not e.get("shot"):
+            return None
+        try:
+            with open(os.path.join(self.folder, e["shot"]), "rb") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def remove(self, cid):
+        with self.lock:
+            keep = []
+            for e in self.items:
+                if e["id"] == str(cid):
+                    self._drop_shot(e)
+                else:
+                    keep.append(e)
+            self.items = keep
+            _write(self.path, self.items)
+
+
+class Cash:
+    """{user_id: [[time, cash], ...]} over the last two days, for the cash-per-hour chart."""
+
+    def __init__(self, path=None):
+        self.path = path or CASH_FILE
+        self.lock = threading.RLock()
+        self.data = _read(self.path, {})
+
+    def add(self, uid, value):
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return
+        now = int(time.time())
+        with self.lock:
+            pts = [p for p in self.data.get(str(uid), []) if now - p[0] < CASH_HOURS * 3600]
+            pts.append([now, value])
+            self.data[str(uid)] = pts
+            _write(self.path, self.data)
+
+    def points(self, uid, hours=24):
+        now = time.time()
+        with self.lock:
+            return [list(p) for p in self.data.get(str(uid), []) if now - p[0] < hours * 3600]
+
+
+def per_hour(points):
+    """Cash gained per hour over the points given, ignoring drops (rebirths reset cash)."""
+    if len(points) < 2:
+        return None
+    gained, secs = 0.0, 0.0
+    for (t0, v0), (t1, v1) in zip(points, points[1:]):
+        if v1 >= v0 and t1 > t0:
+            gained += v1 - v0
+            secs += t1 - t0
+    return gained / secs * 3600 if secs >= 600 else None

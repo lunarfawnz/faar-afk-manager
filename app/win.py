@@ -174,6 +174,14 @@ def is_window(hwnd):
     return bool(IS_WIN and hwnd and user32.IsWindow(hwnd))
 
 
+def is_hung(hwnd):
+    """True when Windows considers the window 'Not Responding'."""
+    try:
+        return bool(IS_WIN and hwnd and user32.IsHungAppWindow(hwnd))
+    except Exception:
+        return False
+
+
 def top_windows():
     if not IS_WIN:
         return []
