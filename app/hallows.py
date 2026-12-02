@@ -594,6 +594,18 @@ def _label_texts(img, n):
         yield _ocr(v, "--psm 7").strip()
 
 
+def _star_row(line, s):
+    """A row of the rarity stars rather than a [Mutation] tag: several separate outlines that are all the same
+    size (a tag's letters join into one or two outlines of different sizes)."""
+    if len(line) < 4:
+        return False
+    tol = max(2, int(round(2 * s)))
+    sizes = sorted(((int(b[2]), int(b[3])) for b in line), reverse=True)
+    w0, h0 = sizes[0]
+    same = [1 for w, h in sizes if abs(w - w0) <= tol and abs(h - h0) <= tol]
+    return len(same) >= 4 and 0.7 <= w0 / max(1, h0) <= 1.5
+
+
 def slot_label(img, n):
     """Looks for the [Mutation] tag above slot n without reading it.
 
@@ -609,6 +621,7 @@ def slot_label(img, n):
         return None
     sub = img[y0:y1, x0:x1]
     best = None
+    star_ys = []   # rows already seen to be stars; on a dark background they can merge into one tag-like blob
     for thr in (55, 85):  # most tags have a black outline, a few (Complexity) a dark-coloured one
         dark = (sub.max(axis=2) < thr).astype(np.uint8)
         cnt, _, st, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
@@ -616,6 +629,11 @@ def slot_label(img, n):
         for p in sorted(pieces, key=lambda b: -b[2]):
             cy = p[1] + p[3] / 2.0
             line = [b for b in pieces if abs(b[1] + b[3] / 2.0 - cy) <= max(3 * s, p[3] * 0.5)]
+            if _star_row(line, s):   # an unmutated slot's stars sitting low, where a tag would be
+                star_ys.append((min(b[1] for b in line), max(b[1] + b[3] for b in line)))
+                continue
+            if any(a - 2 * s <= cy <= b + 2 * s for a, b in star_ys):
+                continue
             lx0 = min(b[0] for b in line)
             lx1 = max(b[0] + b[2] for b in line)
             cover = np.zeros(lx1 - lx0, bool)
@@ -747,8 +765,10 @@ def slot_mutation(img, n):
     """'' when slot n has no mutation tag, else the mutation's name, or UNKNOWN / UNKNOWN_RED when the tag is
     there but its word can't be read."""
     info = slot_label(img, n)
-    if info is None or not info["present"]:
+    if info is None:
         return ""
+    if not info["present"]:
+        return _dark_bg_tag(img, n)
     if not builtin.ocr_ready():
         return UNKNOWN_RED if info["red"] else UNKNOWN
     s = hud_scale(img)
@@ -763,7 +783,62 @@ def slot_mutation(img, n):
                 return name
     if seen:
         return max(seen, key=seen.get)
+    if not info["red"] and _stars_in(img, info["box"], s):
+        return ""   # what looked like a tag is the slot's star row (small or blurred windows)
     return UNKNOWN_RED if info["red"] else UNKNOWN
+
+
+def _stars_in(img, box, s):
+    """True when box holds a row of same-sized, evenly spaced orange blobs (the rarity stars)."""
+    sub = _crop(img, (box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2))
+    if sub is None:
+        return False
+    hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)
+    m = ((hsv[..., 2] >= 120) & (hsv[..., 1] >= 120)).astype(np.uint8)
+    orange = (hsv[..., 0] >= 6) & (hsv[..., 0] <= 24)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=4)
+    blobs = [(i, st[i]) for i in range(1, n) if st[i][4] >= 4 and 0.7 <= st[i][2] / max(1, st[i][3]) <= 1.6
+             and orange[lab == i].mean() >= 0.8]
+    if len(blobs) < 4:
+        return False
+    a0 = float(np.median([b[4] for _, b in blobs]))
+    h0 = float(np.median([b[3] for _, b in blobs]))
+    y0 = float(np.median([b[1] + b[3] / 2.0 for _, b in blobs]))
+    alike = [b for _, b in blobs if 0.6 * a0 <= b[4] <= 1.6 * a0 and 0.75 * h0 <= b[3] <= 1.3 * h0
+             and abs(b[1] + b[3] / 2.0 - y0) <= max(2.0, 0.3 * h0)]
+    if len(alike) < 4:
+        return False
+    xs = sorted(b[0] + b[2] / 2.0 for b in alike)
+    gaps = np.diff(xs)
+    return bool(gaps.std() <= 0.25 * gaps.mean())   # evenly spaced, like stars
+
+
+def _dark_bg_tag(img, n):
+    """On a very dark background a tag's black outline melts into it, so the tag shape isn't found. Reading the
+    coloured letters still works there: a mutation name read the same way at least twice counts."""
+    if not builtin.ocr_ready():
+        return ""
+    l, t, _, _ = slot_box(img, n)
+    s = hud_scale(img)
+    sub = _crop(img, (l - 8 * s, t - 22 * s, l + 89 * s, t))
+    if sub is None or float(sub.max(axis=2).mean()) > 90:
+        return ""   # only for dark backgrounds; elsewhere the shape check already decided
+    seen = {}
+    for txt in _label_texts(img, n):
+        name = _mutation_in(txt)
+        if name:
+            seen[name] = seen.get(name, 0) + 1
+    if not seen:
+        return ""
+    name = max(seen, key=seen.get)
+    if seen[name] < 2:
+        return ""
+    if name == "dracula":   # Dracula's tag is red
+        hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV).reshape(-1, 3).astype(int)
+        px = hsv[(hsv[:, 2] >= 110) & (hsv[:, 1] >= 90)]
+        if len(px) < 6 or ((px[:, 0] <= 6) | (px[:, 0] >= 172)).mean() < 0.5:
+            return ""
+    return name
 
 
 def slot_mutation_cached(img, n, cache, max_age=30.0):

@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- Fixed: on a dark background (night, deep water), an unmutated character's star row could be read as a mutation tag, so the slot showed as "Mutated" and was skipped for Hallow's Eve. On a very dark background, real tags (like [Slime] or [Gold]) are now read from their coloured letters too, since their black outline blends into the background.
+- Test detection saves the full-size picture it tested (in the test_detection folder next to your settings), to help with fixing wrong readings.
+
 ## v1.5.2
 
 - Fixed: if the hotbar couldn't be read after holding a character for Hallow's Eve, the character was left out after the event ended, where other events could mutate it. The app now remembers the hold and presses that slot once more to put it away near the end of the event (or straight after it ends), and sends a "check this account" notification.

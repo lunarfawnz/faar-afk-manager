@@ -1740,6 +1740,12 @@ def test_detection(app, acc):
     if img is None:
         messagebox.showerror("Capture failed", "Couldn't read that window.")
         return
+    try:   # the full-size picture, so a wrong reading can be looked at closely (game screen only, no logins)
+        folder = os.path.join(DATA_DIR, "test_detection")
+        os.makedirs(folder, exist_ok=True)
+        cv2.imwrite(os.path.join(folder, re.sub(r"[^\w.-]", "_", acc.username) + ".png"), img)
+    except Exception:
+        pass
     s = app.settings
     boxes, found = [], []
     p = builtin.selene_prompt(img)
