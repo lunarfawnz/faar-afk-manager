@@ -371,7 +371,7 @@ class App(ctk.CTk):
         who = f"**{acc.username}**: " if acc is not None else ""
         log = lambda m, lvl="warn": self.log(m, level=lvl)
         # The shared FAAR server feed: rare catches (and Draculas if switched on), from everyone's app
-        if acc is not None and s.get("share_catches", True) and (
+        if acc is not None and s.get("share_catches", True) and kind not in SHARED_MUTED and (
                 kind.startswith("rare_") or (kind == "dracula" and s.get("share_draculas", False))):
             if community.relay():
                 m = re.match(r"Caught (.+?) \((.+?)\)", body)
@@ -983,6 +983,7 @@ class AccountCard(ctk.CTkFrame):
             self.page.rebuild()
 
 
+SHARED_MUTED = {"rare_god"}  # too common to post in the shared FAAR channel
 TIER_COLORS = {"God": "#d633ff", "Omniscient": "#e0262b", "Apex": "#00ceec", "Transcendent": "#ee7503",
                "Paradox": "#e9c167"}
 

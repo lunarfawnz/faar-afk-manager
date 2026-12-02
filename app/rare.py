@@ -29,7 +29,8 @@ def _stats(img):
     return {
         "red": float((((hh <= 8) | (hh >= 172)) & (s > 150) & (v > 60)).mean()),
         "mag": float(((hh >= 140) & (hh <= 165) & (s > 120) & (v > 80)).mean()),
-        "navy": float(((hh >= 95) & (hh <= 125) & (s > 150) & (v < 70)).mean()),
+        "navy": float(((hh >= 95) & (hh <= 125) & (s > 150) & (v >= 20) & (v < 70)).mean()),  # v>=20: not the
+        # near-black blue of Roblox's loading screen
         "dark": float((v < 40).mean()),
         "dred": float((((hh <= 8) | (hh >= 170)) & (s > 120) & (v >= 12) & (v < 60)).mean()),
         "white": float(((s < 30) & (v > 200)).mean()),
@@ -75,7 +76,8 @@ BANG = "lI1i|!"  # how the "!" after the name tends to come out
 def clean_name(raw):
     """Keeps the character name: the last run of Capitalised words (small joining words like 'of' allowed).
     The name is the last thing before the "!", and stray marks from the background come before it."""
-    raw = re.split(r"[!}\])|]", raw)[0]
+    parts = re.split(r"[!}\])|]", raw)
+    raw, ended = parts[0], len(parts) > 1   # ended: the "!" after the name was seen as a mark, not a letter
     words = re.findall(r"[A-Za-z']+", raw)
     runs, cur = [], []
     for wd in words:
@@ -94,7 +96,8 @@ def clean_name(raw):
     best = runs[-1]
     while best and best[-1] in JOINERS:
         best.pop()
-    return " ".join(best)
+    name = " ".join(best)
+    return name + "!" if name and ended and best is runs[-1] else name
 
 
 def caught_texts(img):
@@ -152,20 +155,26 @@ def tier_matches(read, kind):
     return difflib.SequenceMatcher(None, got[:len(want) + 1], want).ratio() >= 0.6
 
 
-def best_name(reads):
+def best_name(reads, bang=True):
     """reads: names in the order they were read. The notice types itself out letter by letter, so early reads
-    are cut short; the final text is the reading that agrees best with the later ones. A trailing letter that
-    other reads don't have is the "!" being misread, so it's dropped."""
+    are cut short; the final text is the reading that agrees best with the later ones.
+
+    The box always ends the name with "!". Reads ending in "!" saw it as a mark, so their name is complete and
+    trusted first. Otherwise the reader turned the "!" into a letter (usually "l", as in "Exodial" for
+    "Exodia!"), so that last letter is dropped. bang=False for text with no "!" after the name."""
     import difflib
     tiers = {t.lower() for t in TIERS.values()}
-    names = [n for n in reads if n and len(n) >= 3 and n.lower() not in tiers]
+    names = [n for n in reads if n and len(n.rstrip("!")) >= 3 and n.rstrip("!").lower() not in tiers]
     if not names:
         return ""
-    late = names[len(names) // 2:]
+    ended = [n[:-1] for n in names if n.endswith("!")]
+    pool = ended or [n.rstrip("!") for n in names]
+    late = pool[len(pool) // 2:]
     final = max(set(late), key=lambda n: (sum(difflib.SequenceMatcher(None, n, o).ratio() for o in late),
                                          late.count(n)))
-    if len(final) > 3 and final[-1] in BANG and final[:-1] in names:
-        final = final[:-1]
+    if bang and len(final) > 3 and final[-1] in BANG and (not ended or final[:-1] in
+                                                         {n.rstrip("!") for n in names}):
+        final = final[:-1]   # the "!" read as a letter (sometimes as "l" and "!" both)
     return final
 
 

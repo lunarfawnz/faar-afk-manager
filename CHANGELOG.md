@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.1
+
+- Fixed: Roblox's dark loading screen after a rejoin could be mistaken for the Apex cutscene. Loading screens are now ignored, and catch detection waits until the game has loaded.
+- Rare catch names no longer get an extra letter on the end (like "Exodial" for Exodia or "Ada Smasherl" for Ada Smasher): the "!" after the name is recognised properly.
+- The big "Has just Caught" announcement now also matches your Roblox display name, not just your username.
+- When a rare catch's name can't be read, the frames from that catch are saved in the catch_debug folder (the newest 3 catches are kept) so the name reading can be improved.
+
 ## v1.5.0
 
 ### New

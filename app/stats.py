@@ -3,6 +3,7 @@
 Everything lives in the data folder next to the settings. Nothing here ever holds a login."""
 import json
 import os
+import re
 import threading
 import time
 
@@ -191,3 +192,24 @@ def per_hour(points):
             gained += v1 - v0
             secs += t1 - t0
     return gained / secs * 3600 if secs >= 600 else None
+
+
+DEBUG_DIR = os.path.join(storage.DATA_DIR, "catch_debug")
+KEEP_DEBUG = 3
+
+
+def save_debug_frames(name, frames):
+    """Frames from a rare catch whose name couldn't be read; only the newest few catches are kept."""
+    try:
+        os.makedirs(DEBUG_DIR, exist_ok=True)
+        folder = os.path.join(DEBUG_DIR, re.sub(r"[^\w.-]", "_", name))
+        os.makedirs(folder, exist_ok=True)
+        for i, jpg in enumerate(f for f in frames if f):
+            with open(os.path.join(folder, f"frame_{i:02d}.jpg"), "wb") as fh:
+                fh.write(jpg)
+        old = sorted(d for d in os.listdir(DEBUG_DIR) if os.path.isdir(os.path.join(DEBUG_DIR, d)))
+        for d in old[:-KEEP_DEBUG]:
+            import shutil
+            shutil.rmtree(os.path.join(DEBUG_DIR, d), ignore_errors=True)
+    except Exception:
+        pass

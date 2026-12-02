@@ -10,6 +10,8 @@ const KINDS = {
   rare_paradox: { title: "Paradox catch!", color: 0xd39d05 },
   dracula: { title: "Dracula!", color: 0xb0122b },
 };
+// Tiers that are accepted but not posted (too common for the channel). Remove a name to post it again.
+const MUTED = new Set(["rare_god"]);
 const PER_IP_PER_MIN = 6;      // one account rarely catches more than this in a minute
 const ALL_PER_MIN = 60;        // safety cap for everyone together
 const MAX_IMAGE = 1_500_000;   // bytes
@@ -58,6 +60,7 @@ export default {
     const kind = String(form.get("kind") || "");
     const info = KINDS[kind];
     if (!info) return reply(400, "Unknown kind.");
+    if (MUTED.has(kind)) return reply(200, "Not posted (muted).");
     const user = clean(form.get("user"), 32);
     const name = clean(form.get("name"), 60);
     const detail = clean(form.get("detail"), 120);

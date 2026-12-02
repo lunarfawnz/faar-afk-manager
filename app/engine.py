@@ -95,6 +95,8 @@ class AccState:
     rare_upgrade: int = 0
     rare_odds: list = field(default_factory=list)
     rare_ann: list = field(default_factory=list)
+    rare_dbg: list = field(default_factory=list)
+    rare_dbg_t: float = 0.0
     rare_shot: object = None
     frame_sig: object = None
     frame_same_since: float = 0.0
@@ -757,13 +759,18 @@ class Engine:
             # Backup for every tier: the big "<player> Has just Caught <name> With a 1/<odds> Chance!" text.
             # God catches only show this; the others normally show the box too, which reads more reliably.
             for who, name, odds in rare.announcement_texts(img):
-                if name and rare.same_player(who, acc.username):
+                # The announcement may use the Roblox display name instead of the username
+                if name and (rare.same_player(who, acc.username)
+                             or rare.same_player(who, getattr(acc, "display_name", "") or "")):
                     st.rare_ann.append(name)
                     st.rare_first = st.rare_first or now
                     if not st.rare_reads:
                         st.rare_shot = img
                     if odds:
                         st.rare_odds.append(odds)
+            if not (st.rare_reads or st.rare_ann) and now - st.rare_dbg_t >= 3 and len(st.rare_dbg) < 30:
+                st.rare_dbg_t = now
+                st.rare_dbg.append(_jpeg(img, 1280))
             if st.rare_reads or st.rare_ann:
                 st.next_rare = now + 0.4  # the name is on screen: read it a few more times while it's there
             elif kind != "transcendent" and rare.cutscene(img) == "transcendent":
@@ -777,6 +784,10 @@ class Engine:
                 self._rare_done(acc, st, s, st.rare_pending[0])
             return
         if now < st.rare_cool:
+            return
+        # Not while Roblox is opening or rejoining: its loading screens aren't the game
+        if st.hold or now - st.born < 45 or str(acc.status).startswith(("Loading", "Rejoin", "Launching")):
+            st.rare_hits = []
             return
         kind = rare.cutscene(img)
         if not kind:
@@ -797,7 +808,7 @@ class Engine:
                 self.log(f"The catch message says {rare.TIERS[read]}, so it's counted as that.", acc)
                 kind = read
         tier = rare.TIERS[kind]
-        name = rare.best_name(st.rare_reads) or rare.best_name(st.rare_ann)  # the box reads better
+        name = rare.best_name(st.rare_reads) or rare.best_name(st.rare_ann, bang=False)  # the box reads better
         st.rare_ann = []
         odds = max(set(st.rare_odds), key=st.rare_odds.count) if st.rare_odds else ""
         st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
@@ -811,6 +822,11 @@ class Engine:
         self.notify(f"rare_{kind}", f"{tier} catch!", body, acc)
         jpeg = _jpeg(st.rare_shot)
         st.rare_shot = None
+        if not name and st.rare_dbg:
+            stats.save_debug_frames(f"{int(time.time())}_{acc.username}_{kind}", st.rare_dbg)
+            self.log("Saved the frames from this catch in the catch_debug folder, so the name reading can be "
+                     "improved.", acc)
+        st.rare_dbg, st.rare_dbg_t = [], 0.0
         self.daily.add(acc.user_id, f"rare_{kind}")
         try:
             self.catches.add(acc.user_id, acc.username, tier, name, jpeg)
