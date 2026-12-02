@@ -22,7 +22,18 @@ STRONG_CUTOFF, MEDIUM_CUTOFF = 0.90, 0.80
 LABEL_DARK = 45
 
 
+_learned_scale = {}   # (h, w) -> HUD scale found from the hotbar itself, when it isn't the usual one
+_search_after = {}    # (h, w) -> when the next full search for the HUD size may run
+_maybe_scale = {}     # (h, w) -> a size one search found, waiting for a second search to agree
+
+
 def hud_scale(img):
+    h, w = img.shape[:2]
+    got = _learned_scale.get((h, w))
+    return got if got else min(w / REF_W, h / REF_H)
+
+
+def _base_scale(img):
     h, w = img.shape[:2]
     return min(w / REF_W, h / REF_H)
 
@@ -115,8 +126,54 @@ def hotbar_layout(img):
 
 
 def _find_layout(img):
+    """The hotbar at the usual HUD size for this window first. On some screens (big or maximized windows,
+    Windows display scaling) the game draws its HUD at another size, so other sizes are tried too, and the one
+    that finds a clear hotbar is remembered for this window size."""
     h, w = img.shape[:2]
-    s = hud_scale(img)
+    key = (h, w)
+    first = hud_scale(img)
+    got = _find_layout_at(img, first)
+    if (got and got[1] >= 3) or w < 200:
+        return got
+    import time
+    if time.time() < _search_after.get(key, 0):   # searched a moment ago and found nothing (HUD hidden?)
+        return got
+    _search_after[key] = time.time() + 10
+    base = _base_scale(img)
+    def better(a, b):   # more slots lined up wins, then sharper slot edges
+        return b is None or (a[1][1], a[2]) > (b[1][1], b[2])
+
+    best = None
+    coarse = [round(x, 4) for x in [1.0, base] + list(np.arange(0.4, 2.0, 0.025))]
+    for sc in coarse:
+        alt = _find_layout_at(img, sc, with_score=True)
+        if alt and alt[1] >= 3 and alt[1] > (got[1] if got else 0):
+            cand = (sc, alt[:2], alt[2])
+            if better(cand, best):
+                best = cand
+    if best:   # fine-tune around the best coarse size
+        for sc in np.arange(best[0] - 0.025, best[0] + 0.026, 0.00625):
+            alt = _find_layout_at(img, float(sc), with_score=True)
+            if alt and alt[1] >= 3:
+                cand = (round(float(sc), 4), alt[:2], alt[2])
+                if better(cand, best):
+                    best = cand
+    if best:
+        # Only trusted once two searches on different frames agree, so a menu or pop-up over the hotbar can't
+        # teach it a wrong size
+        prev = _maybe_scale.get(key)
+        if prev is not None and abs(prev - best[0]) <= 0.03:
+            _learned_scale[key] = best[0]
+            _maybe_scale.pop(key, None)
+            _search_after.pop(key, None)
+            return best[1]
+        _maybe_scale[key] = best[0]
+        _search_after[key] = time.time() + 3
+    return got
+
+
+def _find_layout_at(img, s, with_score=False):
+    h, w = img.shape[:2]
     top = int(round(h - BAR_TOP_FROM_BOTTOM * s))
     bot = int(round(top + BAR_ROWS * s))
     band = img[max(0, top):min(h, bot)]
@@ -129,15 +186,24 @@ def _find_layout(img):
     edge = np.zeros(w, np.float32)
     edge[1:-1] = np.abs(col[2:] - col[:-2])
     emax = edge.copy()
-    for k in range(1, 3):
+    for k in range(1, 4):
         emax[k:] = np.maximum(emax[k:], edge[:-k])
         emax[:-k] = np.maximum(emax[:-k], edge[k:])
+    emax_r = emax.copy()   # the right edge is looked for a little wider: slot width varies more than spacing
+    for k in range(4, max(4, int(round(6 * s))) + 1):
+        emax_r[k:] = np.maximum(emax_r[k:], edge[:-k])
+        emax_r[:-k] = np.maximum(emax_r[:-k], edge[k:])
     cg = np.concatenate([[0.0], np.cumsum(gray.mean(axis=0))])
     cd = np.concatenate([[0.0], np.cumsum((gray < 80).mean(axis=0))])
     offs = np.arange(0, max(1, int(w - sw)))
     alive = np.ones(len(offs), bool)
     count = np.zeros(len(offs), int)
+    darkn = np.zeros(len(offs), int)
     score = np.zeros(len(offs))
+    exact = np.zeros(len(offs))   # edge strength right on the expected lines, to tell close sizes apart
+    e1 = edge.copy()
+    e1[1:] = np.maximum(e1[1:], edge[:-1])
+    e1[:-1] = np.maximum(e1[:-1], edge[1:])
     thr = 20.0 * max(0.5, min(1.0, s * 1.3))
     for k in range(10):
         L = np.round(offs + k * pitch).astype(int)
@@ -147,10 +213,16 @@ def _find_layout(img):
         a = np.clip(L + int(8 * s), 0, w)
         b = np.clip(L + int(69 * s), 0, w)
         n = np.maximum(b - a, 1)
-        ok = inside & (emax[Lc] > thr) & (emax[Rc] > thr) & ((cg[b] - cg[a]) / n < 120) & ((cd[b] - cd[a]) / n > 0.5)
+        dark_inside = ((cg[b] - cg[a]) / n < 120) & ((cd[b] - cd[a]) / n > 0.5)
+        # A slot with bright art (a potion, a white-haired character) isn't dark inside, but its frame still
+        # gives two strong edges
+        strong = (emax[Lc] > 2.5 * thr) & (emax_r[Rc] > 2.5 * thr)
+        ok = inside & (emax[Lc] > thr) & (emax_r[Rc] > thr) & (dark_inside | strong)
         alive &= ok
         count += alive
-        score += np.where(alive, emax[Lc] + emax[Rc], 0.0)
+        darkn += alive & dark_inside
+        exact += np.where(alive, e1[Lc] + e1[Rc], 0.0)
+        score += np.where(alive, emax[Lc] + emax_r[Rc], 0.0)
     best = int(count.max())
     if best < 1:
         return None
@@ -159,7 +231,10 @@ def _find_layout(img):
     near = [c for c in cands if centre(offs[c]) <= 14 * max(s, 0.4)]
     if not near:
         return None
-    pick = max(near, key=lambda c: score[c])
+    # most slots that look like real slots (dark inside), then the sharpest edges right on the slot lines
+    pick = max(near, key=lambda c: (darkn[c], exact[c], score[c]))
+    if with_score:
+        return float(offs[pick]), best, (int(darkn[pick]), float(exact[pick]) / best)
     return float(offs[pick]), best
 
 

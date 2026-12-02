@@ -72,8 +72,11 @@ set "OUT=%LOCALAPPDATA%\FAAR Manager\build"
 if not exist "%OUT%" mkdir "%OUT%"
 if exist "%OUT%\tess" rmdir /s /q "%OUT%\tess"
 mkdir "%OUT%\tess"
-copy /y "%TESS%\tesseract.exe" "%OUT%\tess\" >NUL
-copy /y "%TESS%\*.dll" "%OUT%\tess\" >NUL
+%PY% "%~dp0build_helper.py" tessdeps "%TESS%" "%OUT%\tess"
+if errorlevel 1 (
+  copy /y "%TESS%\tesseract.exe" "%OUT%\tess\" >NUL
+  copy /y "%TESS%\*.dll" "%OUT%\tess\" >NUL
+)
 if exist "%TESS%\LICENSE" copy /y "%TESS%\LICENSE" "%OUT%\tess\TESSERACT_LICENSE.txt" >NUL
 if exist "%TESS%\COPYING" copy /y "%TESS%\COPYING" "%OUT%\tess\TESSERACT_COPYING.txt" >NUL
 
@@ -88,8 +91,9 @@ if exist "%OUT%\community_webhook.txt" (
 
 echo.
 echo Building, this takes a few minutes...
-%PY% -m PyInstaller --noconfirm --clean --onefile --windowed --name "FAAR Manager" ^
-  --distpath "%OUT%\dist" --workpath "%OUT%\work" --specpath "%OUT%" ^
+%PY% -m PyInstaller.utils.cliutils.makespec --onefile --windowed --name "FAAR Manager" ^
+  --specpath "%OUT%" ^
+  --splash "%SRC%assets\splash.png" ^
   --collect-data customtkinter ^
   --add-data "%SRC%tessdata;tessdata" ^
   --add-data "%SRC%assets;assets" ^
@@ -98,12 +102,11 @@ echo Building, this takes a few minutes...
   --add-data "%OUT%\community;community" ^
   --icon "%SRC%assets\icon.ico" ^
   "%SRC%main.py"
-if errorlevel 1 (
-  echo.
-  echo The build failed. Scroll up for the error.
-  pause
-  exit /b 1
-)
+if errorlevel 1 goto :failed
+%PY% "%~dp0build_helper.py" patchspec "%OUT%\FAAR Manager.spec"
+if errorlevel 1 goto :failed
+%PY% -m PyInstaller --noconfirm --clean --distpath "%OUT%\dist" --workpath "%OUT%\work" "%OUT%\FAAR Manager.spec"
+if errorlevel 1 goto :failed
 
 
 echo.
@@ -113,3 +116,10 @@ echo That single file is what you upload as a release. Accounts and settings are
 echo in %LOCALAPPDATA%\FAAR Manager, never inside the exe or its folder.
 explorer "%OUT%\dist"
 pause
+exit /b 0
+
+:failed
+echo.
+echo The build failed. Scroll up for the error.
+pause
+exit /b 1

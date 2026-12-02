@@ -53,6 +53,42 @@ def F(size=13, weight="normal"):
     return ctk.CTkFont(family="Segoe UI", size=size, weight=weight)
 
 
+def smooth_wheel():
+    """Scrolling a page with many widgets repaints every one of them per wheel event, and a fast scroll sends
+    dozens of events a second. This adds up the wheel events and scrolls once per frame instead."""
+    cls = ctk.CTkScrollableFrame
+    orig = getattr(cls, "_mouse_wheel_all", None)
+    if orig is None or getattr(cls, "_faar_smooth", False) or not sys.platform.startswith("win"):
+        return
+    import types
+
+    def wheel(self, event):
+        try:
+            if not self.check_if_master_is_canvas(event.widget):
+                return   # the wheel is over some other page's list
+        except Exception:
+            pass
+        pend = getattr(self, "_faar_wheel", None)
+        if pend:
+            pend.delta += event.delta
+            pend.widget = event.widget
+            return
+        self._faar_wheel = types.SimpleNamespace(widget=event.widget, delta=event.delta,
+                                                 num=getattr(event, "num", 0))
+
+        def flush():
+            ev, self._faar_wheel = self._faar_wheel, None
+            if ev:
+                try:
+                    orig(self, ev)
+                except Exception:
+                    pass
+        self.after(16, flush)
+
+    cls._mouse_wheel_all = wheel
+    cls._faar_smooth = True
+
+
 def bgr_to_pil(img):
     return Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
 
@@ -138,7 +174,7 @@ class App(ctk.CTk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._pump)
         self.after(1000, self._tick)
-        self.after(120, self._prebuild_pages)
+        self.after(400, self._prebuild_pages)
         if self.settings.get("remote_enabled") and self.remote.has_pin():
             self.after(800, self.remote.start)
         if self.settings.get("check_updates", True):
@@ -326,7 +362,7 @@ class App(ctk.CTk):
                 pass
 
     def _tick(self):
-        if "accounts" in self.pages:
+        if "accounts" in self.pages and self._current == "accounts":
             self.pages["accounts"].refresh_status()
         self._maximize_tick()
         self._opt_count = getattr(self, "_opt_count", 0) + 1
@@ -580,23 +616,29 @@ class App(ctk.CTk):
             page = self._page_makers[key](self.content, self)
             page.grid(row=0, column=0, sticky="nsew")
             self.pages[key] = page
-            if self._current and self._current != key and self._current in self.pages:
-                self.pages[self._current].tkraise()
+            if self._current != key:
+                page.grid_remove()   # only the page on screen stays mapped, so resizing redraws one page, not all
         return self.pages[key]
 
     def _prebuild_pages(self):
-        for key in self._page_makers:
-            if key not in self.pages:
-                self._ensure_page(key)
-        if self._current:
-            self.pages[self._current].tkraise()
+        """Builds the hidden pages one per pass, so the window stays responsive while they're made."""
+        left = [k for k in self._page_makers if k not in self.pages]
+        if left:
+            self._ensure_page(left[0])
+            if len(left) > 1:
+                self.after(60, self._prebuild_pages)
 
     def show(self, key):
         page = self._ensure_page(key)
+        if key == self._current and page.winfo_ismapped():
+            return
+        old = self.pages.get(self._current)
         self._current = key
         for k in self._page_makers:
             self.nav[k].configure(fg_color=CARD_HI if k == key else "transparent")
-        page.tkraise()
+        page.grid()
+        if old is not None and old is not page:
+            old.grid_remove()
         if hasattr(page, "on_show"):
             page.on_show()
 
@@ -729,7 +771,11 @@ class App(ctk.CTk):
         try:
             if win.IS_WIN:
                 import ctypes
-                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FAAR.Manager")
+                if not getattr(sys, "frozen", False):
+                    # Only when run from source: otherwise Windows groups the window under python.exe. The exe
+                    # must NOT set its own ID, or a pinned taskbar shortcut and the open window show up as two
+                    # different apps.
+                    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FAAR.Manager")
                 self.iconbitmap(ico)
                 self.after(250, lambda: self.iconbitmap(ico))
         except Exception:
@@ -868,6 +914,9 @@ class AccountsPage(ctk.CTkFrame):
     def refresh_status(self):
         for c in self.cards.values():
             c.refresh()
+
+    def on_show(self):
+        self.refresh_status()
 
     def _add(self):
         AddAccountDialog(self.app, self)
@@ -1108,8 +1157,13 @@ class CatchesPage(ctk.CTkFrame):
         self.box = ctk.CTkScrollableFrame(self, fg_color="transparent")
         self.box.grid(row=2, column=0, sticky="nsew", padx=18, pady=(0, 18))
         self.box.grid_columnconfigure(0, weight=1)
+        self._limit = 30
         self.fill(force=True)
         self.after(5000, self._tick)
+
+    def _more(self):
+        self._limit += 30
+        self.fill(force=True)
 
     def on_show(self):
         self.fill()
@@ -1122,8 +1176,9 @@ class CatchesPage(ctk.CTkFrame):
             self.after(5000, self._tick)
 
     def fill(self, force=False):
-        rows = self.app.engine.catches.recent(100)
-        key = (len(rows), rows[0]["id"] if rows else "")
+        allrows = self.app.engine.catches.recent(300)
+        rows = allrows[:self._limit]
+        key = (len(allrows), allrows[0]["id"] if allrows else "", self._limit)
         self.today.configure(text="Today: " + "   ·   ".join(self.app.summary_text()))
         if key == self._seen and not force:
             return
@@ -1166,6 +1221,9 @@ class CatchesPage(ctk.CTkFrame):
             if jpg:
                 ghost_button(btns, "Open", lambda c=e["id"]: self._open(c), width=80).pack(pady=3)
             ghost_button(btns, "Delete", lambda c=e["id"]: self._delete(c), width=80).pack(pady=3)
+        if len(allrows) > len(rows):
+            ghost_button(self.box, f"Show more ({len(allrows) - len(rows)} older)", self._more).grid(
+                row=len(rows), column=0, pady=10)
 
     def _open(self, cid):
         e = next((x for x in self.app.engine.catches.recent(300) if x["id"] == cid), None)
@@ -1734,6 +1792,9 @@ def test_detection(app, acc):
             held_slots.append(slot)
         boxes.append((l, t, r - l, b - t, GOOD if held else MUTED, f"{slot}{' HELD' if held else ''}"))
     found.append("held slot: " + (", ".join(map(str, held_slots)) if held_slots else "none"))
+    lay = hallows.hotbar_layout(img)
+    found.append(f"hotbar: {lay[1]} slots" if lay else "hotbar: not found")
+    found.append(f"window {img.shape[1]}x{img.shape[0]}, HUD size {hallows.hud_scale(img):.2f}")
     if builtin.ocr_ready():
         on, why = hallows.hallows_event(img)
         found.append("Hallow's Eve: " + ("ON" if on else "not showing"))
@@ -1955,24 +2016,25 @@ class HelpPage(ctk.CTkFrame):
         super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(0, weight=1)
-        body = ctk.CTkScrollableFrame(self, fg_color=BG, corner_radius=0)
-        body.grid(row=0, column=0, sticky="nsew")
-        body.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(body, text="How to use", font=F(26, "bold"), text_color=TEXT).grid(
+        self.grid_rowconfigure(2, weight=1)
+        ctk.CTkLabel(self, text="How to use", font=F(26, "bold"), text_color=TEXT).grid(
             row=0, column=0, sticky="w", padx=28, pady=(26, 0))
-        ctk.CTkLabel(body, text="Everything FAAR Manager does and how to set it up.", font=F(12),
+        ctk.CTkLabel(self, text="Everything FAAR Manager does and how to set it up.", font=F(12),
                      text_color=MUTED).grid(row=1, column=0, sticky="w", padx=28, pady=(2, 10))
-        for i, (title, paras) in enumerate(guide.GUIDE):
-            card = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14, border_width=1, border_color=BORDER)
-            card.grid(row=2 + i, column=0, sticky="ew", padx=28, pady=6)
-            card.grid_columnconfigure(0, weight=1)
-            ctk.CTkLabel(card, text=title, font=F(15, "bold"), text_color=TEXT).grid(
-                row=0, column=0, sticky="w", padx=16, pady=(12, 4))
-            for j, para in enumerate(paras):
-                ctk.CTkLabel(card, text="•  " + para, font=F(12), text_color=MUTED, wraplength=640,
-                             justify="left", anchor="w").grid(
-                    row=1 + j, column=0, sticky="w", padx=16, pady=(0, 12 if j == len(paras) - 1 else 4))
+        box = ctk.CTkTextbox(self, fg_color=CARD, corner_radius=14, border_width=1, border_color=BORDER,
+                             wrap="word", font=F(12), text_color=MUTED, activate_scrollbars=True)
+        box.grid(row=2, column=0, sticky="nsew", padx=28, pady=(0, 24))
+        box.tag_config("title", foreground=TEXT, spacing1=14, spacing3=6)
+        box.tag_config("para", lmargin1=8, lmargin2=26, spacing3=6)
+        try:   # fonts can't go through CTkTextbox.tag_config, so set them on the inner text widget
+            box._textbox.tag_configure("title", font=("Segoe UI", 15, "bold"))
+        except Exception:
+            pass
+        for title, paras in guide.GUIDE:
+            box.insert("end", title + "\n", "title")
+            for para in paras:
+                box.insert("end", "•  " + para + "\n", "para")
+        box.configure(state="disabled")
 
 
 class LogPage(ctk.CTkFrame):
@@ -2017,4 +2079,11 @@ class LogPage(ctk.CTkFrame):
 
 
 def main():
-    App().mainloop()
+    smooth_wheel()
+    app = App()
+    try:   # the exe shows a splash picture while it unpacks; close it now the window is up
+        import pyi_splash
+        pyi_splash.close()
+    except Exception:
+        pass
+    app.mainloop()

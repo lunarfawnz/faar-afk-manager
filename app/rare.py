@@ -232,3 +232,63 @@ def same_player(read, username):
     import difflib
     a, b = re.sub(r"\W", "", read.lower()), re.sub(r"\W", "", username.lower())
     return bool(a) and (a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
+
+
+# Every rare character in the game, by tier. What the reader saw is matched against these, so a stray letter
+# (the "!" read as "l") or a name read part-way through typing out still gives the right name.
+# A new character only needs adding here; until then the reading is used as it is.
+KNOWN = {
+    "god": ["Riyo Reaper", "Froza", "INora", "Nekopura II", "Ai Hoshi", "Asani", "Emeliara", "Mokia Akashia",
+            "Moon Goddess", "Ronavia", "Mast", "Yaea Mikko", "Modernya", "Angelia", "Aemira", "Rimura Tempesta",
+            "Star Goddess"],
+    "omniscient": ["Ada Smasher", "Exodia", "Girlyfang", "Rora Mercuri", "Ame Chan", "Griffina", "Guthia", "Lella",
+                   "Mokia II", "Remielle"],
+    "apex": ["Ishmaela", "Witch Of Darkness", "Hayaki", "Cinderia", "Kurumo"],
+    "transcendent": ["Furin", "Ada", "Akito Nemu", "Lina Oblivion", "Aby"],
+    "paradox": ["Kurozane", "Porcelaine & Mistress", "Entity"],
+}
+MATCH_MIN = 0.75     # a reading has to be at least this close to a known name to count for it
+OTHER_TIER = 0.15    # a name from another tier than the cutscene's needs to match this much better
+
+
+def _flat(text):
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _closeness(read, known):
+    """How well one reading fits a known name (0..1)."""
+    import difflib
+    r, k = _flat(read.rstrip("!")), _flat(known)
+    if len(r) < 3 or not k:
+        return 0.0
+    best = 0.0
+    for cand in {r, r[:-1] if len(r) > 3 and r[-1] in "li1" else r}:   # with and without the "!"-as-letter
+        best = max(best, difflib.SequenceMatcher(None, cand, k).ratio())
+        if len(cand) >= 4 and k.startswith(cand):   # cut off while the box was still typing it out
+            best = max(best, 0.6 + 0.4 * len(cand) / len(k))
+    return best
+
+
+def match_known(reads, kind=None, strict=False):
+    """The known name that best fits all the readings, as (name, tier, closeness), or None.
+    Each reading votes for the names it's close to; later full readings outweigh early partial ones.
+    strict: kind came from the catch message itself, so only that tier's names are considered."""
+    reads = [r for r in reads if r and len(_flat(r)) >= 3]
+    if not reads:
+        return None
+    scores = []
+    for tier, names in KNOWN.items():
+        if strict and kind and tier != kind:
+            continue
+        for known in names:
+            each = [_closeness(r, known) for r in reads]
+            top = max(each)
+            if top < MATCH_MIN:
+                continue
+            total = sum(c for c in each if c >= MATCH_MIN) - (OTHER_TIER * len(reads) if kind and tier != kind
+                                                             else 0)
+            scores.append((total, top, known, tier))
+    if not scores:
+        return None
+    total, top, known, tier = max(scores)
+    return known, tier, top

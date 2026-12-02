@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.5.2
+
+- Fixed: if the hotbar couldn't be read after holding a character for Hallow's Eve, the character was left out after the event ended, where other events could mutate it. The app now remembers the hold and presses that slot once more to put it away near the end of the event (or straight after it ends), and sends a "check this account" notification.
+- Fixed: the hotbar couldn't be found on some setups, so the held character couldn't be read for Hallow's Eve. This happened when the hotbar was mostly potions or bright character art, or when the game drew it at a different size than expected (big or maximized windows). The app now finds the hotbar by its slot frames and works out its real size by itself. Test detection also shows the window size, HUD size and how many hotbar slots it found.
+- Safer clean-up outside Hallow's Eve: a character is only put away after its slot has clearly looked held for 6+ seconds with the whole hotbar visible, so a misread can't take a character out. The log now says plainly when a slot was pressed and how to undo it if needed.
+- Fixed: pinning FAAR Manager.exe to the taskbar opened the app as a second, separate taskbar button. The open app now sits on the pinned button.
+- Fixed: rare catch names sometimes ended in an extra "l" (like "Cinderial") or were cut short. Names are now matched against the list of every God, Omniscient, Apex, Transcendent and Paradox character, so the real name is used.
+- Smoother app window: only the page you're looking at is drawn, so maximizing, resizing and switching pages no longer lag or show bits of other pages. The Catches page shows the newest 30 with a "Show more" button.
+- Smoother scrolling on long pages, and the How to use page is now one scrolling text.
+- Faster start: the exe is smaller (unused parts of Tesseract and OpenCV left out), shows a start-up picture straight away, and builds the other pages in the background after the window opens.
+
 ## v1.5.1
 
 - Fixed: Roblox's dark loading screen after a rejoin could be mistaken for the Apex cutscene. Loading screens are now ignored, and catch detection waits until the game has loaded.

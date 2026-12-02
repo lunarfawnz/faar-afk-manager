@@ -10,6 +10,11 @@ sys.path.insert(0, HERE)
 
 
 def _crash(exc_text):
+    try:   # don't leave the start-up picture over the error message
+        import pyi_splash
+        pyi_splash.close()
+    except Exception:
+        pass
     try:
         from app import remote
         r = remote.CURRENT

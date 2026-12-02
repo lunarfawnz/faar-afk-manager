@@ -86,6 +86,7 @@ class AccState:
     next_other_popup: float = 0
     next_rare: float = 0
     unread_since: float = 0.0
+    blind_held: int = 0
     rare_hits: list = field(default_factory=list)
     rare_pending: object = None
     rare_reads: list = field(default_factory=list)
@@ -807,8 +808,16 @@ class Engine:
             if read != kind:
                 self.log(f"The catch message says {rare.TIERS[read]}, so it's counted as that.", acc)
                 kind = read
-        tier = rare.TIERS[kind]
         name = rare.best_name(st.rare_reads) or rare.best_name(st.rare_ann, bang=False)  # the box reads better
+        # Snap what was read to the game's real character names (fixes "Cinderial", "Remi" and the like)
+        hit = rare.match_known(st.rare_reads + st.rare_ann, kind, strict=bool(st.rare_tiers))
+        if hit:
+            known, ktier, _ = hit
+            if ktier != kind and not st.rare_tiers and ktier in rare.TIERS:
+                self.log(f"{known} is a {rare.TIERS[ktier]} character, so it's counted as that.", acc)
+                kind = ktier
+            name = known
+        tier = rare.TIERS[kind]
         st.rare_ann = []
         odds = max(set(st.rare_odds), key=st.rare_odds.count) if st.rare_odds else ""
         st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
@@ -894,6 +903,10 @@ class Engine:
             st.ev_votes = 0
 
         held_now, _ = hallows.held_slot(img, slots)
+        if st.blind_held and held_now is not None:
+            st.blind_held = 0  # the hotbar is readable again: the normal checks take over
+        if st.blind_held and not st.event_on and time.time() - st.last_press >= PRESS_SETTLE:
+            return self._blind_put_away(acc, st, "the event is over")
         if st.event_on and not st.done and not st.ending and time.time() - st.last_press < PRESS_SETTLE:
             return []
         if st.event_on and not st.done and not st.ending:
@@ -923,8 +936,14 @@ class Engine:
                     elif time.time() - st.unread_since > 120:
                         st.done = True
                         self.log("The hotbar has been unreadable for 2 minutes (window too small, or covered), so "
-                                 "nothing more is pressed this event.", acc, "warn")
+                                 "nothing more is held this event.", acc, "warn")
+                        if st.blind_held:
+                            return self._blind_put_away(acc, st, "the hotbar stayed unreadable")
                         return []
+                    if st.blind_held == cur:
+                        lead = self._timer_check(acc, st, s, img, blind=True)
+                        if lead:
+                            return lead
                 else:
                     return self._press_for(acc, st, cur, True)
             else:
@@ -954,11 +973,20 @@ class Engine:
         if st.ev_votes or now - st.last_press < PRESS_SETTLE:
             st.stray = {}
             return []
+        scores = {}
         if held_now is None:
-            held_now, _ = hallows.held_slot(img, slots)
-        if held_now in slots and now >= st.stray_block.get(held_now, 0):
-            st.stray = {held_now: st.stray.get(held_now, 0) + 1}
-            if st.stray[held_now] >= 2:
+            held_now, scores = hallows.held_slot(img, slots)
+        else:
+            _, scores = hallows.held_slot(img, slots)
+        # Pressing a slot that only LOOKS held takes the character out, so be sure first: a clear highlight on
+        # the same slot in at least 4 checks over 6+ seconds, with every slot of the hotbar visible.
+        lay = hallows.hotbar_layout(img)
+        need = 0.6 if hallows.hud_scale(img) >= 0.6 else 0.45   # small windows draw a thinner highlight
+        clear = (scores.get(held_now, 0.0) >= need and lay is not None and lay[1] >= max(slots or [0]))
+        if held_now in slots and clear and now >= st.stray_block.get(held_now, 0):
+            n, first = st.stray.get(held_now, (0, now))
+            st.stray = {held_now: (n + 1, first)}
+            if n + 1 >= 4 and now - first >= 6:
                 st.stray = {}
                 if st.event_on:
                     reason = "Hallow's Eve handling is finished for this event"
@@ -967,7 +995,8 @@ class Engine:
                 else:
                     reason = "no Hallow's Eve event is on"
                 return self._press_for(acc, st, held_now, False, retries=0,
-                                       label=f"Putting away slot {held_now} ({reason})")
+                                       label=f"Slot {held_now} looks held (a character is out) and {reason}, "
+                                             f"so pressing {held_now} once to put it away")
         else:
             st.stray = {}
             st.intent_count = 0
@@ -1090,7 +1119,19 @@ class Engine:
                 return o.end_at
         return 0.0
 
-    def _timer_check(self, acc, st, s, img):
+    def _blind_put_away(self, acc, st, why):
+        """Undoes our own unconfirmed hold with one more press of the same key (the hotbar toggles)."""
+        slot = st.blind_held
+        st.blind_held = 0
+        st.ending = True
+        self.log(f"Putting slot {slot} away without being able to see the hotbar ({why}): pressing it once more to "
+                 "undo the earlier press. Check this account if a character is still out.", acc, "warn")
+        self.notify("needs_you", "Check a held character",
+                    f"The hotbar couldn't be read, so slot {slot} was put away blind. Make sure it's not still out.",
+                    acc)
+        return [("key", win.slot_key(slot), f"Putting away slot {slot} (blind)")]
+
+    def _timer_check(self, acc, st, s, img, blind=False):
         now = time.time()
         lead = self._put_away_lead(s)
         if lead <= 0:
@@ -1105,6 +1146,8 @@ class Engine:
             left = max(0, int(round(st.end_at - now)))
             self.log(f"About {left}s left on the Hallow's Eve timer: putting slot {st.cur_slot} away now so a "
                      "last-second catch can't mutate it.", acc)
+            if blind:
+                return self._blind_put_away(acc, st, "the event is about to end")
             return self._press_for(acc, st, st.cur_slot, False)
         if now < st.next_timer:
             return []
@@ -1193,10 +1236,18 @@ class Engine:
                             self.press_times = (self.press_times + [time.time() - t_press])[-10:]
                         if res != "ok" and job[4]:
                             st.hold_fail[job[3]] = st.hold_fail.get(job[3], 0) + 1
+                        # Remember a hold we pressed but couldn't confirm, so it can be undone later even if
+                        # the hotbar never becomes readable
+                        if job[4]:
+                            st.blind_held = job[3] if res in ("ok", "unreadable") else st.blind_held
+                        elif res == "ok":
+                            st.blind_held = 0
                         if res != "ok" and not job[4] and retries == 0:
                             st.stray_block[job[3]] = time.time() + 900
                             self.log(f"Slot {job[3]} didn't change after one press, so it won't be pressed again "
-                                     "for 15 min (the hotbar may be hard to read in this window).", acc, "warn")
+                                     "for 15 min (the hotbar may be hard to read in this window). If a character "
+                                     f"is out on this account now, it was this press: press {job[3]} to put it "
+                                     "away.", acc, "warn")
                 elif kind == "return":
                     do_return(ctx)
                 elif kind == "anti_afk":
