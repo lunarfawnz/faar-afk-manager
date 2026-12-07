@@ -360,6 +360,19 @@ def match_known(reads, kind=None, strict=False):
             total = sum(c for c in each if c >= MATCH_MIN) - (OTHER_TIER * len(reads) if kind and tier != kind
                                                              else 0)
             scores.append((total, top, known, tier))
+    if not scores and kind in KNOWN:
+        # A short reading that only one name of this tier starts with ("Ame" -> "Ame Chan"): the end of the
+        # name was cut off (it wrapped onto the next line, or the box was still typing it out)
+        for r in reads:
+            f = _flat(r.rstrip("!"))
+            if len(f) >= 3:
+                starts = [k for k in KNOWN[kind] if _flat(k).startswith(f) and _flat(k) != f]
+                exact = [k for k in KNOWN[kind] if _flat(k) == f]
+                # Without the box's [Tier], a reading that is another tier's full name (Ada) stays that name
+                other = not strict and any(_flat(k) == f for t in KNOWN.values() for k in t)
+                if len(starts) == 1 and not exact and not other:
+                    return starts[0], kind, 0.75
+        return None
     if not scores:
         return None
     total, top, known, tier = max(scores)
