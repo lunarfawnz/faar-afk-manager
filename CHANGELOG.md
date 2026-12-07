@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- The start-up picture now shows what's loading: the files being unpacked, then a small progress bar with each step (OpenCV, the text reader, the app, the window).
+
 ## v1.5.3
 
 - New: God catch names are read. God catches don't show the "You have caught" box, only the big "You Have Caught [God] Name With a 1/N Chance!" text in the middle of the screen, which the app now reads too.
