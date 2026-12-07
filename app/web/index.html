@@ -162,8 +162,9 @@ details.set .in { padding: 0 14px 14px; }
   </div>
 
   <h2>Settings</h2>
-  <div id="settings"><div class="card"><div class="sub">The same settings as the Settings page on your PC.</div>
-    <div class="btns"><button id="setOpen">Show settings</button></div></div></div>
+  <div class="card"><div class="sub">The same settings as the Settings page on your PC.</div>
+    <div class="btns"><button id="setOpen">Show settings</button></div></div>
+  <div id="settings"></div>
 
   <h2>Activity log</h2>
   <div class="card"><div class="log" id="log"></div></div>
@@ -475,7 +476,12 @@ async function loadSettings() {
     if (e.message !== "login") box.innerHTML = `<div class="card sub">${esc(e.message)}</div>`;
   }
 }
-$("#setOpen").onclick = loadSettings;
+$("#setOpen").onclick = () => {
+  const box = $("#settings");
+  if (box.innerHTML.trim()) { box.innerHTML = ""; $("#setOpen").textContent = "Show settings"; return; }
+  $("#setOpen").textContent = "Hide settings";
+  loadSettings();
+};
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
 document.addEventListener("visibilitychange", () => { if (!document.hidden && timer) refresh(); });

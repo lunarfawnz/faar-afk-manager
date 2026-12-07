@@ -1,18 +1,15 @@
 # Changelog
 
-## Next
-
-- The start-up picture now shows what's loading: the files being unpacked, then a small progress bar with each step (OpenCV, the text reader, the app, the window).
-
 ## v1.5.3
 
+- New: the start-up picture shows what's loading: the files being unpacked, then a small progress bar with each step (OpenCV, the text reader, the app, the window).
 - New: God catch names are read. God catches don't show the "You have caught" box, only the big "You Have Caught [God] Name With a 1/N Chance!" text in the middle of the screen, which the app now reads too.
 - Fixed: a catch could be named by its first word only ("Ame" instead of "Ame Chan") when the catch box wrapped the name onto a second line. A first word now counts as the full name of that tier's character.
 - New: catch notifications include the odds (like "1 in 77,401"). After reading the name, the app waits a little for the big text with the "1/N Chance" to show up.
 - New: the daily summary shows each account's cash per hour.
 - New: "Tell me when an account stops earning" (Settings > General, 60 min by default). If an account's cash hasn't gone up for that long, you get a "Needs you" notification: it may be in the lobby, off its spot or stuck behind a pop-up.
 - New: Test detection from the phone. Each account on the phone page has a Test button that shows what the app sees, with the picture.
-- New: change the app's settings from the phone remote. Open Settings on the phone page; each section has its own Save button, with the same checks as on the PC. The Discord webhook link stays PC-only.
+- New: change the app's settings from the phone remote. Tap Show settings on the phone page (and Hide settings to fold them away again); each section has its own Save button, with the same checks as on the PC. The Discord webhook link stays PC-only.
 - Fixed: cash per hour sometimes showed a huge number (like 80Sx/hour). A single misread of the cash on screen counted as a giant gain. Readings that jump way up and straight back (or way down and straight back) are now ignored, in the per-hour number and the chart.
 - Fixed: a false Transcendent catch could be reported during Hell's Gates when the rebirth menu (or the Robux pop-up the game shows when you can't afford a rebirth) dimmed the red screen. A catch cutscene now only counts when the SHOPS and PLOT buttons at the top are hidden, as they are in every real cutscene.
 - Fixed: the new Forgotten Ruins event was named "Heaven's Collide" in the log. It's now recognised by name. Like other events that aren't Hallow's Eve, no character is held for it.
