@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+- Fixed: a false Transcendent catch could be reported during Hell's Gates when the rebirth menu (or the Robux pop-up the game shows when you can't afford a rebirth) dimmed the red screen. A catch cutscene now only counts when the SHOPS and PLOT buttons at the top are hidden, as they are in every real cutscene.
+- Fixed: the new Forgotten Ruins event was named "Heaven's Collide" in the log. It's now recognised by name. Like other events that aren't Hallow's Eve, no character is held for it.
+- Fixed: a "Couldn't lower this client's priority" warning could show for a Roblox window that had just closed or was restarting. It now only shows when Windows really refuses.
+
 ## v1.5.2
 
 ### Hallow's Eve

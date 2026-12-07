@@ -99,7 +99,10 @@ def set_low_priority(pid, low=True):
         if p.nice() != want:
             p.nice(want)
         return True
-    except Exception:
+    except Exception as e:
+        # A client that just closed or is restarting isn't a refusal: None means "try again later, don't warn"
+        if type(e).__name__ in ("NoSuchProcess", "ZombieProcess"):
+            return None
         return False
 
 

@@ -65,7 +65,22 @@ def cutscene(img):
         kind = "god"
     else:
         return None
-    return None if _hud(img) else kind
+    return None if (_top_buttons(img) or _hud(img)) else kind
+
+
+def _top_buttons(img):
+    """The SHOPS (green) and PLOT (cyan) buttons at the top: hidden during a cutscene. Checked with a low
+    brightness bar, because a menu or a Robux pop-up dims them (Hell's Gates' red sky behind a dimmed rebirth
+    menu otherwise looks like the Transcendent cutscene)."""
+    h, w = img.shape[:2]
+    band = img[int(h * .02):int(h * .10), int(w * .25):int(w * .75)]
+    if band.size == 0:
+        return False
+    hsv = cv2.cvtColor(band, cv2.COLOR_BGR2HSV).astype(np.int16)
+    hh, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    green = ((hh >= 45) & (hh <= 75) & (sat >= 120) & (val >= 50)).mean()
+    cyan = ((hh >= 85) & (hh <= 100) & (sat >= 120) & (val >= 50)).mean()
+    return bool(green >= 0.03 and cyan >= 0.03)
 
 
 CAUGHT_RE = re.compile(r"caught\W*\[?\s*([A-Za-z]{2,14})\s*[\]\)|}]?\s*(.{1,80})")

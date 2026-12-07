@@ -476,14 +476,16 @@ def _variants(pil, factor):
 
 EVENTS = {
     "hallows": "Hallow's Eve",
+    "ruins": "Forgotten Ruins",
     "heavens": "Heaven's Collide",
     "solar": "Solar",
     "hells": "Hell's Gates",
     "slime": "Slime Rain",
 }
-OTHER_TITLE = {"heavens": ["heavens", "heaven", "collide"], "solar": ["solar"], "hells": ["hells", "gates"],
+# Checked in this order. Forgotten Ruins comes before Heaven's Collide: its text also says "Falling stars".
+OTHER_TITLE = {"ruins": ["forgotten", "ruins"], "heavens": ["heavens", "heaven", "collide"], "solar": ["solar"], "hells": ["hells", "gates"],
                "slime": ["slime"]}
-OTHER_BODY = {"heavens": ["angelic", "falling"], "solar": ["solar"], "hells": ["hells"], "slime": ["slime"]}
+OTHER_BODY = {"ruins": ["buried", "remembers", "sinister"], "heavens": ["angelic", "falling"], "solar": ["solar"], "hells": ["hells"], "slime": ["slime"]}
 
 
 def _other_event(text, table, cutoff=0.82):

@@ -292,9 +292,10 @@ class App(ctk.CTk):
             for a in accs:
                 tiled = a.features.get("tile", True)
                 if s.get("opt_low_priority") and tiled:
-                    if optimize.set_low_priority(a.pid, True):
+                    done = optimize.set_low_priority(a.pid, True)
+                    if done:
                         self._lowered.add(a.pid)
-                    elif a.user_id not in self._prio_warned:
+                    elif done is False and a.user_id not in self._prio_warned:
                         self._prio_warned.add(a.user_id)
                         self.log("Couldn't lower this client's priority (Windows refused). Harmless: it only "
                                  "means this window keeps normal CPU priority.", a, "warn")
