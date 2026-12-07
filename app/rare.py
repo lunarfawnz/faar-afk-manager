@@ -310,7 +310,7 @@ def same_player(read, username):
 # (the "!" read as "l") or a name read part-way through typing out still gives the right name.
 # A new character only needs adding here; until then the reading is used as it is.
 KNOWN = {
-    "god": ["Riyo Reaper", "Froza", "INora", "Nekopura II", "Ai Hoshi", "Asani", "Emeliara", "Mokia Akashia",
+    "god": ["Riyo Reaper", "Froza", "Inora", "Nekopura II", "Ai Hoshi", "Asani", "Emeliara", "Mokia Akashia",
             "Moon Goddess", "Ronavia", "Mast", "Yaea Mikko", "Modernya", "Angelia", "Aemira", "Rimura Tempesta",
             "Star Goddess"],
     "omniscient": ["Ada Smasher", "Exodia", "Girlyfang", "Rora Mercuri", "Ame Chan", "Griffina", "Guthia", "Lella",
@@ -334,6 +334,12 @@ def _closeness(read, known):
     if len(r) < 3 or not k:
         return 0.0
     best = 0.0
+    words = re.findall(r"[a-z0-9]+", known.lower())
+    # Only the first word(s) were read ("Ame" for "Ame Chan": the box wraps the rest onto the next line or
+    # hasn't typed it yet). A whole leading word counts; the tier check keeps "Ada" and "Ada Smasher" apart.
+    for n in range(1, len(words)):
+        if r == "".join(words[:n]):
+            best = 0.8
     for cand in {r, r[:-1] if len(r) > 3 and r[-1] in "li1" else r}:   # with and without the "!"-as-letter
         best = max(best, difflib.SequenceMatcher(None, cand, k).ratio())
         if len(cand) >= 4 and k.startswith(cand):   # cut off while the box was still typing it out

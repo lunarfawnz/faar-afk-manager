@@ -4,6 +4,7 @@
 
 - Fixed: a catch name cut off at the end ("Ame" for Ame Chan, when the name wraps onto a second line) is now completed when only one character of that tier starts that way.
 - New: God catch names are read. God catches don't show the "You have caught" box, only the big "You Have Caught [God] Name With a 1/N Chance!" text in the middle of the screen, which the app now reads too.
+- Fixed: a catch could be named by its first word only ("Ame" instead of "Ame Chan") when the catch box wrapped the name onto a second line. A first word now counts as the full name of that tier's character.
 - New: catch notifications include the odds (like "1 in 77,401"). After reading the name, the app waits a little for the big text with the "1/N Chance" to show up.
 - New: the daily summary shows each account's cash per hour.
 - New: "Tell me when an account stops earning" (Settings > General, 60 min by default). If an account's cash hasn't gone up for that long, you get a "Needs you" notification: it may be in the lobby, off its spot or stuck behind a pop-up.
