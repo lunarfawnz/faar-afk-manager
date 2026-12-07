@@ -8,6 +8,7 @@
 - New: catch notifications include the odds (like "1 in 77,401"). After reading the name, the app waits a little for the big text with the "1/N Chance" to show up.
 - New: the daily summary shows each account's cash per hour.
 - New: "Tell me when an account stops earning" (Settings > General, 60 min by default). If an account's cash hasn't gone up for that long, you get a "Needs you" notification: it may be in the lobby, off its spot or stuck behind a pop-up.
+- New: the phone page shows your 3 newest rare catches, with a Show all button that opens the rest (up to 100) in a pop-up.
 - New: Test detection from the phone. Each account on the phone page has a Test button that shows what the app sees, with the picture.
 - New: change the app's settings from the phone remote. Tap Show settings on the phone page (and Hide settings to fold them away again); each section has its own Save button, with the same checks as on the PC. The Discord webhook link stays PC-only.
 - Fixed: cash per hour sometimes showed a huge number (like 80Sx/hour). A single misread of the cash on screen counted as a giant gain. Readings that jump way up and straight back (or way down and straight back) are now ignored, in the per-hour number and the chart.

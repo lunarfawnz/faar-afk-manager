@@ -444,7 +444,7 @@ def _handler(remote):
                 since = int((q.get("since") or ["0"])[0] or 0)
                 return self._send(200, {"lines": remote.app.log_since(since), "id": remote.app.log_seq})
             if path == "/api/catches":
-                rows = remote.app.engine.catches.recent(60)
+                rows = remote.app.engine.catches.recent(100)
                 return self._send(200, {"catches": [{**{k: e.get(k) for k in ("id", "t", "user", "tier", "name")},
                                                      "pic": bool(e.get("shot"))} for e in rows]})
             if path == "/api/catch_img":
