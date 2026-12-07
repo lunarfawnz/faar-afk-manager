@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## v1.5.3
 
 - New: change the app's settings from the phone remote. Open Settings on the phone page; each section has its own Save button, with the same checks as on the PC. The Discord webhook link stays PC-only.
 - Fixed: cash per hour sometimes showed a huge number (like 80Sx/hour). A single misread of the cash on screen counted as a giant gain. Readings that jump way up and straight back (or way down and straight back) are now ignored, in the per-hour number and the chart.
