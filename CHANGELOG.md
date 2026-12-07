@@ -2,6 +2,8 @@
 
 ## Next
 
+- New: change the app's settings from the phone remote. Open Settings on the phone page; each section has its own Save button, with the same checks as on the PC. The Discord webhook link stays PC-only.
+- Fixed: cash per hour sometimes showed a huge number (like 80Sx/hour). A single misread of the cash on screen counted as a giant gain. Readings that jump way up and straight back (or way down and straight back) are now ignored, in the per-hour number and the chart.
 - Fixed: a false Transcendent catch could be reported during Hell's Gates when the rebirth menu (or the Robux pop-up the game shows when you can't afford a rebirth) dimmed the red screen. A catch cutscene now only counts when the SHOPS and PLOT buttons at the top are hidden, as they are in every real cutscene.
 - Fixed: the new Forgotten Ruins event was named "Heaven's Collide" in the log. It's now recognised by name. Like other events that aren't Hallow's Eve, no character is held for it.
 - Fixed: a "Couldn't lower this client's priority" warning could show for a Roblox window that had just closed or was restarting. It now only shows when Windows really refuses.

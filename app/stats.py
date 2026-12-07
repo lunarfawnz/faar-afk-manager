@@ -179,11 +179,32 @@ class Cash:
     def points(self, uid, hours=24):
         now = time.time()
         with self.lock:
-            return [list(p) for p in self.data.get(str(uid), []) if now - p[0] < hours * 3600]
+            return clean_points([list(p) for p in self.data.get(str(uid), []) if now - p[0] < hours * 3600])
+
+
+def clean_points(points):
+    """Drops cash readings that were misread. Cash is read from the screen, and now and then a digit or the
+    suffix comes out wrong (624Sx read as 6244Sx, or as 6.24Sx). One wrong high reading counted as a huge gain,
+    and one wrong low reading made the next normal one look like a huge gain, which is how 80Sx/hour showed up.
+      - a jump to 3x or more only counts once the next reading agrees it's that high;
+      - a fall to a third or less that's back up by the next reading is a misread, not a rebirth (after a real
+        rebirth cash starts again near zero and can't be back within 10 minutes)."""
+    out = []
+    for i, p in enumerate(points):
+        v = p[1]
+        last = out[-1][1] if out else None
+        nxt = points[i + 1][1] if i + 1 < len(points) else None
+        if last is not None and last > 0 and v >= 3 * last and (nxt is None or nxt < 0.5 * v):
+            continue
+        if last is not None and v <= last / 3 and nxt is not None and nxt >= 0.5 * last:
+            continue
+        out.append(p)
+    return out
 
 
 def per_hour(points):
     """Cash gained per hour over the points given, ignoring drops (rebirths reset cash)."""
+    points = clean_points(points)
     if len(points) < 2:
         return None
     gained, secs = 0.0, 0.0

@@ -477,6 +477,61 @@ class App(ctk.CTk):
     def save_settings_now(self):
         save_settings(self.settings)
 
+    def phone_settings(self):
+        """The Settings page's fields for the phone, with their current values."""
+        out = []
+        for title, rows in phone_fields():
+            items_ = []
+            for key, label, typ, hint in rows:
+                val = self.settings.get(key)
+                if key == "char_slots" and not str(val or "").strip():
+                    val = f"{self.settings.get('first_slot', 2)}-{self.settings.get('last_slot', 4)}"
+                kind = "bool" if typ is bool else "int" if typ is int else "float" if typ is float else "text"
+                items_.append({"key": key, "label": label, "type": kind, "hint": hint,
+                               "value": bool(val) if typ is bool else ("" if val is None else val)})
+            out.append({"title": title, "fields": items_})
+        return out
+
+    def apply_phone_settings(self, changes):
+        """Checks and saves settings sent from the phone. Returns (ok, message)."""
+        types = {k: typ for _, rows in phone_fields() for k, _l, typ, _h in rows}
+        labels = {k: lbl for _, rows in phone_fields() for k, lbl, _t, _h in rows}
+        if not isinstance(changes, dict) or not changes:
+            return False, "Nothing to change."
+        new, bad = dict(self.settings), []
+        for key, raw in list(changes.items())[:200]:
+            typ = types.get(key)
+            if typ is None:
+                continue   # unknown or not allowed from the phone
+            try:
+                if typ is bool:
+                    val = bool(raw)
+                elif typ is str:
+                    val = str(raw).strip()[:500]
+                else:
+                    val = typ(str(raw).strip())
+                    if val < 0:
+                        raise ValueError
+                new[key] = val
+            except (TypeError, ValueError):
+                bad.append(labels[key])
+        bad += [e for e in settings_problems(new) if e not in bad]
+        if bad:
+            return False, "Check: " + ", ".join(bad)
+        changed = [labels[k] for k in types if new.get(k) != self.settings.get(k)]
+        if not changed:
+            return True, "Nothing changed."
+        gfx = any(new.get(k) != self.settings.get(k) for k in ("opt_low_graphics", "roblox_fps_cap"))
+        self.settings.update(new)
+        save_settings(self.settings)
+        if gfx:
+            self.ui(self.apply_graphics)
+        page = self.pages.get("automation")
+        if page is not None:
+            self.ui(page.reload)
+        self.log("Phone remote changed settings: " + ", ".join(changed[:8]) + (" ..." if len(changed) > 8 else ""))
+        return True, f"Saved ({len(changed)} changed)."
+
     def screenshot_jpeg(self, acc):
         if not (acc.hwnd and win.is_window(acc.hwnd)):
             return None
@@ -1606,6 +1661,14 @@ class AutomationPage(ctk.CTkFrame):
                 r += 1
             ctk.CTkFrame(card, fg_color="transparent", height=10).grid(row=r, column=0)
 
+    def reload(self):
+        """Shows the current settings in the boxes (after they were changed from the phone)."""
+        for key, (v, typ) in self.vars.items():
+            if typ in ("monitor", "monitor_keep") or key not in self.app.settings:
+                continue
+            val = self.app.settings.get(key)
+            v.set(bool(val) if typ is bool else str(val))
+
     def _ability_controls(self, card, r):
         row = ctk.CTkFrame(card, fg_color="transparent")
         row.grid(row=r, column=0, columnspan=2, sticky="w", padx=16, pady=(8, 0))
@@ -1712,16 +1775,7 @@ class AutomationPage(ctk.CTkFrame):
                 self.app.settings[key] = typ(v.get()) if typ is not str else v.get().strip()
             except ValueError:
                 errors.append(key)
-        if self.app.settings.get("char_slots", "").strip() and not hallows.parse_slots(self.app.settings["char_slots"]):
-            errors.append("char_slots")
-        hook = self.app.settings.get("discord_webhook", "")
-        if hook and not discord_feed.valid(hook):
-            errors.append("Discord webhook link")
-        try:
-            hh, mm = (int(x) for x in str(self.app.settings.get("daily_summary_time", "")).split(":"))
-            assert 0 <= hh < 24 and 0 <= mm < 60
-        except Exception:
-            errors.append("summary time")
+        errors += settings_problems(self.app.settings)
         if errors:
             self.saved.configure(text=f"Check: {', '.join(errors)}", text_color=BAD)
             return
@@ -1731,6 +1785,34 @@ class AutomationPage(ctk.CTkFrame):
             self.app._maxed.clear()
         self.saved.configure(text="✓ Saved", text_color=GOOD)
         self.after(2500, lambda: self.saved.configure(text=""))
+
+
+def settings_problems(settings):
+    """Values that can't be used, named the way the Settings page shows them."""
+    errors = []
+    if str(settings.get("char_slots", "")).strip() and not hallows.parse_slots(settings["char_slots"]):
+        errors.append("Character slots")
+    hook = settings.get("discord_webhook", "")
+    if hook and not discord_feed.valid(hook):
+        errors.append("Discord webhook link")
+    try:
+        hh, mm = (int(x) for x in str(settings.get("daily_summary_time", "")).split(":"))
+        assert 0 <= hh < 24 and 0 <= mm < 60
+    except Exception:
+        errors.append("Summary time")
+    return errors
+
+
+# Not shown on the phone: monitors only make sense at the PC, and the webhook link is kept off the network
+PHONE_HIDDEN = {"discord_webhook"}
+
+
+def phone_fields():
+    for title, fields in SETTINGS_FORM:
+        rows = [(k, label, typ, hint) for k, label, typ, hint in fields
+                if typ in (bool, int, float, str) and k not in PHONE_HIDDEN]
+        if rows:
+            yield title, rows
 
 
 def test_detection(app, acc):

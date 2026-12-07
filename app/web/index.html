@@ -88,6 +88,20 @@ input { font: inherit; font-size: 22px; letter-spacing: .3em; text-align: center
 .big { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; align-items: center;
   justify-content: center; z-index: 9; padding: 12px; }
 .big img { max-width: 100%; max-height: 100%; border-radius: 10px; }
+details.set { background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin-bottom: 10px; }
+details.set summary { padding: 14px; font-weight: 600; cursor: pointer; list-style: none; display: flex;
+  justify-content: space-between; }
+details.set summary::after { content: "›"; color: var(--muted); transition: transform .15s; }
+details.set[open] summary::after { transform: rotate(90deg); }
+details.set .in { padding: 0 14px 14px; }
+.field { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.field:last-of-type { border-bottom: 0; }
+.field .row { justify-content: space-between; }
+.field .lbl { font-size: 14px; }
+.field input.val { font-size: 15px; letter-spacing: normal; text-align: left; padding: 8px 10px; margin-top: 6px;
+  border-radius: 10px; }
+.field input.num { width: 110px; margin-top: 0; text-align: right; }
+.field .hint { margin-top: 4px; font-size: 12px; }
 .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--card-hi); color: var(--muted);
   margin-left: 6px; vertical-align: middle; }
 </style>
@@ -146,6 +160,10 @@ input { font: inherit; font-size: 22px; letter-spacing: .3em; text-align: center
     <div id="kinds" style="margin-top:8px"></div>
     <div class="btns"><button id="testBtn">Send a test notification</button></div>
   </div>
+
+  <h2>Settings</h2>
+  <div id="settings"><div class="card"><div class="sub">The same settings as the Settings page on your PC.</div>
+    <div class="btns"><button id="setOpen">Show settings</button></div></div></div>
 
   <h2>Activity log</h2>
   <div class="card"><div class="log" id="log"></div></div>
@@ -400,6 +418,45 @@ $("#testBtn").onclick = async () => {
   try { await api("/api/push/test", {}); toast("Sent. It should pop up in a few seconds."); }
   catch (e) { if (e.message !== "login") toast(e.message); }
 };
+
+// --- Settings (same as the PC's Settings page; a section is saved with its own button) ---
+async function loadSettings() {
+  const box = $("#settings");
+  box.innerHTML = `<div class="card sub">Loading…</div>`;
+  try {
+    const secs = (await api("/api/settings")).sections;
+    box.innerHTML = secs.map((sec, i) => `<details class="set" data-sec="${i}"><summary>${esc(sec.title)}</summary><div class="in">
+      ${sec.fields.map((f) => f.type === "bool" ?
+        `<div class="field"><div class="row"><span class="lbl">${esc(f.label)}</span>
+          <button class="sw ${f.value ? "on" : ""}" data-key="${esc(f.key)}" data-type="bool" aria-label="${esc(f.label)}"></button></div>
+          ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ""}</div>` :
+        f.type === "text" ?
+        `<div class="field"><div class="lbl">${esc(f.label)}</div>
+          <input class="val" data-key="${esc(f.key)}" data-type="text" value="${esc(f.value)}" autocomplete="off">
+          ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ""}</div>` :
+        `<div class="field"><div class="row"><span class="lbl grow">${esc(f.label)}</span>
+          <input class="val num" data-key="${esc(f.key)}" data-type="${f.type}" value="${esc(f.value)}"
+            inputmode="${f.type === "int" ? "numeric" : "decimal"}" autocomplete="off"></div>
+          ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ""}</div>`).join("")}
+      <div class="btns"><button class="primary" data-save="${i}">Save ${esc(sec.title)}</button></div></div></details>`).join("")
+      + `<div class="btns"><button id="setReload">Reload from PC</button></div>`;
+    box.querySelectorAll("button[data-type=bool]").forEach((b) => b.onclick = () => b.classList.toggle("on"));
+    box.querySelectorAll("[data-save]").forEach((b) => b.onclick = async () => {
+      const sec = box.querySelector(`details[data-sec="${b.dataset.save}"]`), changes = {};
+      sec.querySelectorAll("[data-key]").forEach((el) => {
+        changes[el.dataset.key] = el.dataset.type === "bool" ? el.classList.contains("on") : el.value;
+      });
+      b.disabled = true;
+      try { toast((await api("/api/settings", { changes })).msg); }
+      catch (e) { if (e.message !== "login") toast(e.message); }
+      b.disabled = false;
+    });
+    $("#setReload").onclick = loadSettings;
+  } catch (e) {
+    if (e.message !== "login") box.innerHTML = `<div class="card sub">${esc(e.message)}</div>`;
+  }
+}
+$("#setOpen").onclick = loadSettings;
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
 document.addEventListener("visibilitychange", () => { if (!document.hidden && timer) refresh(); });

@@ -453,6 +453,8 @@ def _handler(remote):
                 if not jpg:
                     return self._send(404, {"error": "No picture."})
                 return self._send(200, jpg, "image/jpeg")
+            if path == "/api/settings":
+                return self._send(200, {"sections": remote.app.phone_settings()})
             if path == "/api/cash":
                 uid = int((q.get("id") or ["0"])[0] or 0)
                 return self._send(200, {"points": remote.app.engine.cash.points(uid, 24)})
@@ -512,6 +514,9 @@ def _handler(remote):
                 app.settings[f"notify_{kind}"] = bool(data.get("on"))
                 app.save_settings_now()
                 return self._send(200, {"ok": True})
+            if path == "/api/settings":
+                ok, msg = app.apply_phone_settings(data.get("changes"))
+                return self._send(200 if ok else 400, {"ok": ok, "msg": msg} if ok else {"error": msg})
             if path == "/api/push/subscribe":
                 remote.add_sub(data.get("subscription"), data.get("name"))
                 app.log(f"Phone remote: notifications turned on for {str(data.get('name') or 'a phone')[:40]}.")
