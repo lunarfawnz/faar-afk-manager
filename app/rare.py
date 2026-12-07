@@ -243,6 +243,63 @@ def announcement_texts(img):
     return out
 
 
+# The big "You Have Caught [God] Riyo Reaper With a 1/77,401 Chance!" text across the middle of the screen.
+# Every rare tier shows it right after the cutscene (God catches show only this, no box). It flashes between
+# colours and sits over busy backgrounds, so it's read several ways and the name is checked against KNOWN.
+BIG_RE = re.compile(r"(?:a?u[gq]ht|cau\w*|\])\W*(?:\[?\s*[A-Za-z]{2,14}\s*[\]\)\}1l|]+)?\s*(.+?)\s+w[il1]th\b", re.I)
+BIG_ODDS_RE = re.compile(r"1\s*[/l|]\s*(\d[\d,\. ]{1,12}\d)\W{0,3}\s*[Cc]")
+BIG_ODDS2_RE = re.compile(r"(\d{1,3}(?:[,.]\s?\d{3})+)\W{0,3}\s*Ch[ae]", re.I)   # "1/" misread
+BIG_WAIT = 15.0   # after the first name reading, keep looking this long for the "1/N Chance" text
+
+
+def big_texts(img):
+    """Readings of the big catch text in this frame, as (name, odds) tuples (either may be "")."""
+    if img is None or not builtin.ocr_ready():
+        return []
+    h, w = img.shape[:2]
+    band = img[int(h * .30):int(h * .50), int(w * .12):int(w * .88)]
+    if band.size == 0:
+        return []
+    f = 2 * 1080.0 / max(1, h)
+    big = cv2.resize(band, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+    hsv = cv2.cvtColor(big, cv2.COLOR_BGR2HSV)
+    hh, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    pics = []
+    for m in ((((hh <= 8) | (hh >= 172)) & (sat > 150) & (val > 120)),     # red letters
+              ((hh >= 40) & (hh <= 80) & (sat > 150) & (val > 120))):        # green letters
+        if m.mean() >= 0.01:
+            m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+            pics.append(np.where(m > 0, 0, 255).astype(np.uint8))
+    half = cv2.resize(big, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+    for thr in (45, 70):   # letters found from their black outline, whatever colour they are
+        mask = _letter_fills(half, thr)
+        if mask.mean() >= 0.01:
+            pics.append(cv2.resize(np.where(mask, 0, 255).astype(np.uint8), None, fx=1.5, fy=1.5,
+                                   interpolation=cv2.INTER_NEAREST))
+    tess = builtin._OCR["mod"]
+    out = []
+    for pic in pics:
+        try:
+            flat = " ".join(tess.image_to_string(pic, config="--psm 6").split())
+        except Exception:
+            continue
+        odds = BIG_ODDS_RE.search(flat) or BIG_ODDS2_RE.search(flat)
+        if odds:
+            out.append(("", re.sub(r"\s", "", odds.group(1)).rstrip(".,")))
+        w_at = re.search(r"\s+w[il1]th\b", flat, re.I)
+        if not w_at:
+            continue
+        before = flat[:w_at.start()]
+        if "]" in before:
+            before = before[before.rindex("]") + 1:]
+        words = [wd for wd in re.findall(r"[A-Za-z']+", before) if len(wd) >= 2 and wd.lower() not in
+                 ("you", "have", "caught", "god", "omniscient", "apex", "transcendent")][-3:]
+        # The name is the last word or two before "With"; each ending is offered, KNOWN picks the real one
+        for k in range(1, len(words) + 1):
+            out.append((" ".join(words[-k:]), ""))
+    return out
+
+
 def same_player(read, username):
     import difflib
     a, b = re.sub(r"\W", "", read.lower()), re.sub(r"\W", "", username.lower())

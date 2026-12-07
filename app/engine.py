@@ -96,6 +96,8 @@ class AccState:
     rare_upgrade: int = 0
     rare_odds: list = field(default_factory=list)
     rare_ann: list = field(default_factory=list)
+    rare_big: list = field(default_factory=list)
+    stuck_warned: bool = False   # name readings from the big "You Have Caught ..." text
     rare_dbg: list = field(default_factory=list)
     rare_dbg_t: float = 0.0
     rare_shot: object = None
@@ -740,6 +742,7 @@ class Engine:
                         if now >= st.next_cash and s.get("track_cash", True):
                             st.next_cash = now + 600
                             self._read_cash(acc, img if img is not None else win.capture_window(acc.hwnd))
+                            self._stuck_check(acc, st, s)
             except Exception:
                 pass
             time.sleep(max(0.2, 0.8 - (time.time() - t0)))
@@ -769,18 +772,32 @@ class Engine:
                         st.rare_shot = img
                     if odds:
                         st.rare_odds.append(odds)
+            # The big "You Have Caught [Tier] Name With a 1/N Chance!" text: God's only name source, and the
+            # place every tier shows its odds
+            for name, odds in ([] if rare.cutscene(img) else rare.big_texts(img)):   # not during the cutscene
+                if name:
+                    st.rare_big.append(name)
+                    if rare.match_known([name], kind if kind in rare.TIERS else None):
+                        st.rare_first = st.rare_first or now
+                        if not (st.rare_reads or st.rare_ann):
+                            st.rare_shot = img
+                if odds:
+                    st.rare_odds.append(odds)
             if not (st.rare_reads or st.rare_ann) and now - st.rare_dbg_t >= 3 and len(st.rare_dbg) < 30:
                 st.rare_dbg_t = now
                 st.rare_dbg.append(_jpeg(img, 1280))
-            if st.rare_reads or st.rare_ann:
+            if st.rare_reads or st.rare_ann or st.rare_first:
                 st.next_rare = now + 0.4  # the name is on screen: read it a few more times while it's there
             elif kind != "transcendent" and rare.cutscene(img) == "transcendent":
                 st.rare_upgrade += 1
                 if st.rare_upgrade >= rare.VOTES["transcendent"]:
                     st.rare_pending = ("transcendent", t0)
                     self.log("It's a Transcendent cutscene, not " + rare.TIERS[kind] + ".", acc)
-            if (st.rare_first and now - st.rare_first >= rare.READ_FOR
-                    and len(st.rare_reads) + len(st.rare_ann) >= 3) \
+            named = len(st.rare_reads) + len(st.rare_ann) >= 3 or bool(
+                rare.match_known(st.rare_big, kind))
+            # Once the name is in, wait (up to BIG_WAIT) for the big text with the "1/N Chance" odds as well
+            if (st.rare_first and now - st.rare_first >= rare.READ_FOR and named
+                    and (st.rare_odds or now - st.rare_first >= rare.BIG_WAIT)) \
                     or now - t0 > rare.NAME_WAIT:
                 self._rare_done(acc, st, s, st.rare_pending[0])
             return
@@ -797,7 +814,7 @@ class Engine:
         need = rare.VOTES.get(kind, rare.VOTES_DEFAULT)
         if sum(1 for _, k in st.rare_hits if k == kind) >= need:
             st.rare_hits, st.rare_reads, st.rare_tiers, st.rare_upgrade, st.rare_odds = [], [], [], 0, []
-            st.rare_ann = []
+            st.rare_ann, st.rare_big = [], []
             st.rare_pending = (kind, now)
             st.rare_shot = img
             self.log(f"{rare.TIERS[kind]} catch cutscene is playing!", acc)
@@ -809,8 +826,10 @@ class Engine:
                 self.log(f"The catch message says {rare.TIERS[read]}, so it's counted as that.", acc)
                 kind = read
         name = rare.best_name(st.rare_reads) or rare.best_name(st.rare_ann, bang=False)  # the box reads better
-        # Snap what was read to the game's real character names (fixes "Cinderial", "Remi" and the like)
-        hit = rare.match_known(st.rare_reads + st.rare_ann, kind, strict=bool(st.rare_tiers))
+        # Snap what was read to the game's real character names (fixes "Cinderial", "Remi" and the like). The
+        # big text's readings only count through this list: they're too rough to use as they are.
+        hit = (rare.match_known(st.rare_reads + st.rare_ann, kind, strict=bool(st.rare_tiers))
+               or rare.match_known(st.rare_big, kind, strict=bool(st.rare_tiers)))
         if hit:
             known, ktier, _ = hit
             if ktier != kind and not st.rare_tiers and ktier in rare.TIERS:
@@ -818,8 +837,8 @@ class Engine:
                 kind = ktier
             name = known
         tier = rare.TIERS[kind]
-        st.rare_ann = []
-        odds = max(set(st.rare_odds), key=st.rare_odds.count) if st.rare_odds else ""
+        st.rare_ann, st.rare_big = [], []
+        odds = max(set(st.rare_odds), key=lambda o: (st.rare_odds.count(o), len(o))) if st.rare_odds else ""
         st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
         st.rare_cool = time.time() + rare.COOLDOWN
         at = time.strftime("%I:%M %p").lstrip("0")
@@ -884,6 +903,27 @@ class Engine:
             val = None
         if val is not None:
             self.cash.add(acc.user_id, val[0])
+
+    def _stuck_check(self, acc, st, s):
+        """Tells you when an account's cash hasn't gone up for a while: it's probably not fishing (kicked to the
+        lobby, moved off its spot, a pop-up the app doesn't know). Once per stall."""
+        mins = float(s.get("stuck_alert_min", 60) or 0)
+        if mins <= 0 or acc.user_id in self.paused_accounts:
+            st.stuck_warned = False
+            return
+        pts = self.cash.points(acc.user_id, 24)
+        recent = [p for p in pts if time.time() - p[0] <= mins * 60 + 300]
+        if len(recent) < 3 or recent[-1][0] - recent[0][0] < mins * 60 - 60:
+            return
+        rising = any(b[1] > a[1] for a, b in zip(recent, recent[1:]))
+        if rising:
+            st.stuck_warned = False
+        elif not st.stuck_warned:
+            st.stuck_warned = True
+            self.log(f"Cash hasn't gone up for {mins:g} min. This account may not be fishing (lobby, wrong spot "
+                     "or a pop-up?). Have a look.", acc, "warn")
+            self.notify("needs_you", "Not earning", f"Cash hasn't gone up for {mins:g} min. It may not be fishing.",
+                        acc)
 
     def _hallows_decide(self, acc, st, s, img):
         slots = char_slots(s)

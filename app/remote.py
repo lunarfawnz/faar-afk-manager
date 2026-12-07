@@ -514,6 +514,15 @@ def _handler(remote):
                 app.settings[f"notify_{kind}"] = bool(data.get("on"))
                 app.save_settings_now()
                 return self._send(200, {"ok": True})
+            if path == "/api/test":
+                acc = app.find_account(int(data.get("id", 0)))
+                if not acc:
+                    return self._send(404, {"error": "No such account."})
+                text, jpeg = app.phone_test(acc)
+                if jpeg is None:
+                    return self._send(400, {"error": text})
+                import base64
+                return self._send(200, {"text": text, "img": base64.b64encode(jpeg).decode()})
             if path == "/api/settings":
                 ok, msg = app.apply_phone_settings(data.get("changes"))
                 return self._send(200 if ok else 400, {"ok": ok, "msg": msg} if ok else {"error": msg})

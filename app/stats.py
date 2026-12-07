@@ -234,3 +234,21 @@ def save_debug_frames(name, frames):
             shutil.rmtree(os.path.join(DEBUG_DIR, d), ignore_errors=True)
     except Exception:
         pass
+
+
+SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td", "Qad", "Qid",
+            "Sxd", "Spd", "Ocd", "Nod", "Vg"]
+
+
+def cash_text(v):
+    """Short cash text like the game's: 1234567 -> $1.23M."""
+    if v is None:
+        return "?"
+    i = 0
+    while abs(v) >= 1000 and i < len(SUFFIXES) - 1:
+        v /= 1000.0
+        i += 1
+    num = f"{v:.0f}" if v >= 100 else f"{v:.1f}" if v >= 10 else f"{v:.2f}"
+    if "." in num:
+        num = num.rstrip("0").rstrip(".")
+    return "$" + num + SUFFIXES[i]

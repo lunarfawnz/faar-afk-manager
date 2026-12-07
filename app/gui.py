@@ -431,7 +431,16 @@ class App(ctk.CTk):
 
     def summary_text(self, date=None):
         names = {str(a.user_id): a.username for a in self.accounts}
-        return stats.summary_lines(self.engine.daily, names, date)
+        lines = stats.summary_lines(self.engine.daily, names, date)
+        if date is None:   # cash per hour over the last 24 h, for today's summary
+            rates = []
+            for a in self.accounts:
+                r = stats.per_hour(self.engine.cash.points(a.user_id, 24))
+                if r:
+                    rates.append(f"{a.username} {stats.cash_text(r)}/h")
+            if rates:
+                lines.append("Cash per hour: " + ", ".join(rates))
+        return lines
 
     def send_summary(self, date=None, test=False):
         lines = self.summary_text(date)
@@ -476,6 +485,16 @@ class App(ctk.CTk):
 
     def save_settings_now(self):
         save_settings(self.settings)
+
+    def phone_test(self, acc):
+        """Runs Test detection for the phone. Returns (text, jpeg) or (error, None)."""
+        if not (acc.hwnd and win.is_window(acc.hwnd)):
+            return "This account's Roblox window isn't open.", None
+        img = win.capture_window(acc.hwnd)
+        if img is None:
+            return "Couldn't read that window.", None
+        boxes, text = detection_report(self, acc, img)
+        return text, draw_boxes_jpeg(img, boxes)
 
     def phone_settings(self):
         """The Settings page's fields for the phone, with their current values."""
@@ -1568,6 +1587,9 @@ SETTINGS_FORM = [
          "at all for this many minutes, is closed and launched again."),
         ("track_cash", "Read each account's cash every 10 minutes", bool,
          "For the cash-per-hour chart on your phone. Only reads the screen, never clicks."),
+        ("stuck_alert_min", "Tell me when an account stops earning for (min, 0 = off)", float,
+         "Uses the cash readings above. If an account's cash hasn't gone up for this long, you get a 'Needs you' "
+         "notification: it may be in the lobby, off its spot or stuck behind a pop-up."),
     ]),
     ("Daily summary and Discord", [
         ("share_catches", "Share my rare catches in the FAAR Discord", bool,
@@ -1829,6 +1851,12 @@ def test_detection(app, acc):
         cv2.imwrite(os.path.join(folder, re.sub(r"[^\w.-]", "_", acc.username) + ".png"), img)
     except Exception:
         pass
+    boxes, text = detection_report(app, acc, img)
+    PreviewDialog(app, img, boxes, text)
+
+
+def detection_report(app, acc, img):
+    """What Test detection finds in this picture: (boxes to draw, one line of text)."""
     s = app.settings
     boxes, found = [], []
     p = builtin.selene_prompt(img)
@@ -1895,7 +1923,27 @@ def test_detection(app, acc):
         ocr = "text reader ON"
     else:
         ocr = "text reader OFF (install Tesseract: needed for Hallow's Eve and OUT OF STOCK)"
-    PreviewDialog(app, img, boxes, f"{acc.username} — found: {', '.join(found)}.   [{ocr}]")
+    return boxes, f"{acc.username} — found: {', '.join(found)}.   [{ocr}]"
+
+
+def draw_boxes_jpeg(img, boxes, width=1280):
+    """The picture with Test detection's boxes drawn on, as JPEG bytes (for the phone)."""
+    pic = img.copy()
+    for x, y, w, h, color, label in boxes:
+        c = color.lstrip("#")
+        bgr = (int(c[4:6], 16), int(c[2:4], 16), int(c[0:2], 16)) if len(c) == 6 else (255, 255, 255)
+        x, y, w, h = int(x), int(y), int(w), int(h)
+        cv2.rectangle(pic, (x, y), (x + w, y + h), bgr, 2)
+        if label:
+            cv2.putText(pic, str(label), (x, max(12, y - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3,
+                        cv2.LINE_AA)
+            cv2.putText(pic, str(label), (x, max(12, y - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, bgr, 1,
+                        cv2.LINE_AA)
+    h, w = pic.shape[:2]
+    if w > width:
+        pic = cv2.resize(pic, (width, int(h * width / w)), interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", pic, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    return buf.tobytes() if ok else None
 
 
 class PreviewDialog(ctk.CTkToplevel):

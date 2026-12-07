@@ -225,6 +225,8 @@ function renderAccounts() {
   const box = $("#accounts");
   const keep = {};
   box.querySelectorAll("img.shot").forEach((i) => { if (i.style.display === "block") keep[i.dataset.id] = i.src; });
+  const keepTxt = {};
+  box.querySelectorAll("[data-testtext]").forEach((t) => { if (!t.classList.contains("hidden")) keepTxt[t.dataset.testtext] = t.textContent; });
   box.innerHTML = state.accounts.map((a) => {
     const h = a.hallows || {};
     const main = a.launching ? `<button data-act="cancel" data-id="${a.id}">Cancel</button>` :
@@ -237,7 +239,9 @@ function renderAccounts() {
       <div class="btns">${main}
         <button data-act="rejoin" data-id="${a.id}">Rejoin</button>
         <button data-act="${a.paused ? "resume" : "pause"}" data-id="${a.id}" ${a.alive ? "" : "disabled"}>${a.paused ? "▶ Resume" : "⏸ Pause"}</button>
-        <button data-shot="${a.id}" ${a.alive ? "" : "disabled"}>📷 View</button></div>
+        <button data-shot="${a.id}" ${a.alive ? "" : "disabled"}>📷 View</button>
+        <button data-test="${a.id}" ${a.alive ? "" : "disabled"}>🔍 Test</button></div>
+      <div class="hint hidden" data-testtext="${a.id}"></div>
       ${a.cash != null ? `<div class="cash">Cash <b>${money(a.cash)}</b>${a.cash_rate != null ? ` · <b>+${money(a.cash_rate)}</b>/hour` : ""}
         · <a href="#" data-chart="${a.id}" style="color:var(--accent-hi)">chart</a></div>
         <svg class="chart hidden" data-chartbox="${a.id}"></svg>` : ""}
@@ -248,6 +252,9 @@ function renderAccounts() {
       <img class="shot" data-id="${a.id}" alt="">
     </div>`;
   }).join("") || `<div class="card sub">No accounts added yet.</div>`;
+  for (const [id, t] of Object.entries(keepTxt)) {
+    const el = box.querySelector(`[data-testtext="${id}"]`); if (el) { el.textContent = t; el.classList.remove("hidden"); }
+  }
   for (const [id, src] of Object.entries(keep)) {
     const i = box.querySelector(`img.shot[data-id="${id}"]`); if (i) { i.src = src; i.style.display = "block"; }
   }
@@ -269,6 +276,18 @@ function renderAccounts() {
     b.classList.toggle("on", on);
     try { await api("/api/feature", { id: +b.dataset.id, key: b.dataset.feat, on }); }
     catch (e) { b.classList.toggle("on", !on); if (e.message !== "login") toast(e.message); }
+  });
+  box.querySelectorAll("[data-test]").forEach((b) => b.onclick = async () => {
+    const id = b.dataset.test, img = box.querySelector(`img.shot[data-id="${id}"]`),
+      txt = box.querySelector(`[data-testtext="${id}"]`);
+    b.disabled = true; b.textContent = "Testing…";
+    try {
+      const r = await api("/api/test", { id: +id });
+      if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+      img.src = "data:image/jpeg;base64," + r.img; img.style.display = "block";
+      txt.textContent = r.text; txt.classList.remove("hidden");
+    } catch (e) { if (e.message !== "login") toast(e.message); }
+    b.disabled = false; b.textContent = "🔍 Test";
   });
   box.querySelectorAll("[data-shot]").forEach((b) => b.onclick = async () => {
     const id = b.dataset.shot, img = box.querySelector(`img.shot[data-id="${id}"]`);
