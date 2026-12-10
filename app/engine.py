@@ -162,6 +162,7 @@ class Engine:
         self.catches = stats.Catches()
         self.cash = stats.Cash()
         self.paused_accounts = set()
+        self.clip_hold = None   # (user_id, until): that window keeps the focus for a clip; others' clicks wait
         self.feed = lambda kind, title, body, acc=None, jpeg=None: None
         self.rejoin_times = {}
         self.selene_queue = []
@@ -801,6 +802,7 @@ class Engine:
                 st.rare_ann, st.rare_big, st.rare_first, st.rare_shot = [], [], 0.0, None
                 st.rare_dbg, st.rare_dbg_t = [], 0.0
                 st.rare_cool = now + rare.COOLDOWN
+                self._clip_release(acc)
                 return
             if not (st.rare_reads or st.rare_ann) and now - st.rare_dbg_t >= 3 and len(st.rare_dbg) < 30:
                 st.rare_dbg_t = now
@@ -837,6 +839,7 @@ class Engine:
             st.rare_pending = (kind, now)
             st.rare_shot = img
             self.log(f"{rare.TIERS[kind]} catch cutscene is playing!", acc)
+            self._clip_focus(acc, s, kind)
 
     def _rare_done(self, acc, st, s, kind):
         if st.rare_tiers:  # the "You have caught [Tier]" message has the final word on the tier
@@ -883,10 +886,51 @@ class Engine:
         self.feed(f"rare_{kind}", f"{tier} catch!", body, acc, jpeg)
         self._clip(acc, s, kind)
 
+    CLIP_HOLD_MAX = 200.0   # longest a window keeps the focus for a clip (Transcendent's cutscene is about a minute)
+
+    def _clip_focus(self, acc, s, kind):
+        """Brings the catching window to the front as soon as its cutscene starts, and keeps it there until the clip
+        hotkey is pressed. Some clipping software (Medal) only records, and only clips, the focused game."""
+        if not str(s.get("clip_key", "") or "").strip() or not s.get(f"clip_{kind}", True):
+            return
+        self.clip_hold = (acc.user_id, time.time() + self.CLIP_HOLD_MAX)
+
+        def go():
+            need_idle = float(s.get("wait_for_idle_s", 1.5) or 0)
+            end = time.time() + 8   # don't yank the focus while you're typing, but don't miss the cutscene either
+            while need_idle > 0 and win.idle_seconds() < need_idle and time.time() < end:
+                time.sleep(0.2)
+            got = self.input_lock.acquire(timeout_s=20)
+            try:
+                if win.focus(acc.hwnd):
+                    self.log("Brought this window to the front for the clip.", acc)
+                else:
+                    self.log("Couldn't bring this window to the front for the clip.", acc, "warn")
+            except Exception:
+                pass
+            finally:
+                if got:
+                    self.input_lock.release()
+        threading.Thread(target=go, daemon=True).start()
+
+    def _clip_release(self, acc):
+        if self.clip_hold and self.clip_hold[0] == acc.user_id:
+            self.clip_hold = None
+
+    def _clip_wait(self, acc):
+        """Other accounts' clicks wait while a clip's window has the focus (they'd pull the focus away)."""
+        while self.clip_hold and self.clip_hold[0] != acc.user_id and time.time() < self.clip_hold[1]:
+            if self.interrupted():
+                return
+            time.sleep(0.3)
+        if self.clip_hold and time.time() >= self.clip_hold[1]:
+            self.clip_hold = None
+
     def _clip(self, acc, s, kind):
         """Presses the user's clipping software's 'save clip' hotkey, so the cutscene they just got is kept."""
         key = str(s.get("clip_key", "") or "").strip()
         if not key or not s.get(f"clip_{kind}", True):
+            self._clip_release(acc)
             return
         try:
             delay = max(0.0, float(s.get("clip_delay_s", 2) or 0))
@@ -898,6 +942,8 @@ class Engine:
             # Not in the middle of the app's own clicks and key presses: a held Alt or Ctrl would change them
             got = self.input_lock.acquire(timeout_s=30)
             try:
+                win.focus(acc.hwnd)   # the game must be in front when the hotkey goes (Medal clips the focused game)
+                time.sleep(0.2)
                 win.press_combo(key)
                 self.log(f"Pressed the clip hotkey ({key}).", acc)
             except Exception as e:
@@ -905,6 +951,8 @@ class Engine:
             finally:
                 if got:
                     self.input_lock.release()
+                time.sleep(1.0)   # let the software take the clip before other windows get the focus again
+                self._clip_release(acc)
         threading.Thread(target=go, daemon=True).start()
 
     def _frozen_check(self, acc, st, s, img):
@@ -1266,6 +1314,7 @@ class Engine:
         return [("key", win.slot_key(slot), label, slot, want_held, retries)]
 
     def _run_jobs(self, acc, st, s, jobs):
+        self._clip_wait(acc)
         need_idle = float(s.get("wait_for_idle_s", 1.5))
         if need_idle > 0:
             end = time.time() + 30
@@ -1368,7 +1417,8 @@ class Engine:
                     win.user32.SetCursorPos(*prev_cursor)
                 except Exception:
                     pass
-                if prev_fg and prev_fg != acc.hwnd:
+                held = self.clip_hold and self.clip_hold[0] == acc.user_id and time.time() < self.clip_hold[1]
+                if prev_fg and prev_fg != acc.hwnd and not held:   # a clip needs this window to stay in front
                     win.restore_focus(prev_fg)
 
 

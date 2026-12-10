@@ -1843,7 +1843,9 @@ SETTINGS_FORM = [
          "Xbox Game Bar...), put its 'save clip' hotkey here, like alt+f10, f8 or win+alt+g. The app presses it "
          "when a God, Omniscient, Apex or Transcendent catch is reported, so the clip has the whole cutscene: set "
          "the clip length in your software to about 2 minutes (Transcendent's cutscene alone is about a minute). "
-         "It records what your software records (usually the focused window or the whole screen). Don't use "
+         "When a catch cutscene starts, the app brings that account's window to the front and keeps it there "
+         "until the hotkey is pressed (other accounts' clicks wait), because some software, like Medal, only "
+         "records and clips the focused game. Don't use "
          "a key the game uses (like F9, the 1-0 slot keys or E)."),
         ("clip_delay_s", "Press it this long after the catch (s)", float,
          "So the name reveal and the odds are in the clip too. 2 is fine for most software."),
