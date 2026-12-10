@@ -46,6 +46,7 @@ FEATURE_LABELS = [
     ("ability", "Auto ability"),
     ("rejoin", "Rejoin"),
     ("tile", "Tile"),
+    ("mute", "Mute"),
 ]
 
 
@@ -308,9 +309,33 @@ class App(ctk.CTk):
             self.log(f"Couldn't set Roblox's FPS for this window: {e}", acc, "warn")
         self._fps_cap_now = cap
 
+    def apply_mute(self, closing=False, unmute_acc=None):
+        """Mutes the accounts with Mute on and unmutes the ones turned off again (only those this app muted, or the
+        account whose switch was just turned off)."""
+        if not win.IS_WIN:
+            return
+        alive = [a for a in self.accounts if a.pid and a.hwnd]
+        mute = set() if closing else {a.pid for a in alive if a.features.get("mute")}
+        muted = getattr(self, "_muted", set())
+        unmute = (muted | ({a.pid for a in alive if a.features.get("mute")} if closing else set())) - mute
+        if unmute_acc is not None and unmute_acc.pid and not unmute_acc.features.get("mute"):
+            unmute.add(unmute_acc.pid)
+
+        def work():
+            got = optimize.set_muted(mute, unmute)
+            if got is None and mute and not getattr(self, "_mute_warned", False):
+                self._mute_warned = True
+                self.log("Couldn't mute Roblox: the 'pycaw' package is missing. Run: pip install pycaw", level="warn")
+        self._muted = set(mute)
+        if closing:
+            work()
+        else:
+            threading.Thread(target=work, daemon=True).start()
+
     def _optimize_tick(self):
         if not win.IS_WIN:
             return
+
         s = self.settings
         now = time.time()
         trim_every = float(s.get("opt_trim_min", 0) or 0) * 60
@@ -400,6 +425,11 @@ class App(ctk.CTk):
         self._opt_count = getattr(self, "_opt_count", 0) + 1
         if self._opt_count % 30 == 1:
             self._optimize_tick()
+        if self._opt_count % 5 == 2:   # a muted window gets caught within a few seconds of making sound
+            try:
+                self.apply_mute()
+            except Exception:
+                pass
         if win.IS_WIN and self._multi != "on":
             self._multi = win.multi_instance_status()
             if self._multi == "on":
@@ -644,6 +674,8 @@ class App(ctk.CTk):
 
     def remote_feature(self, acc, key, on):
         acc.features[key] = on
+        if key == "mute":
+            self.apply_mute(unmute_acc=acc)
         self.save()
         self.log(f"Phone remote: {dict(remote.FEATURES).get(key, key)} turned {'on' if on else 'off'}.", acc)
         page = self.pages.get("accounts")
@@ -971,6 +1003,10 @@ class App(ctk.CTk):
                 self.engine.user_closing = True
                 self.engine.stop()
         finally:
+            try:   # sound back on for the windows this app muted, as they stay open
+                self.apply_mute(closing=True)
+            except Exception:
+                pass
             save_settings(self.settings)
             self.save()
             self.destroy()
@@ -1049,6 +1085,9 @@ class AccountCard(ctk.CTkFrame):
         ctk.CTkLabel(top, text=f"  @{acc.username}", font=F(12), text_color=MUTED).pack(side="left")
         self.status = ctk.CTkLabel(top, text="", font=F(12, "bold"))
         self.status.pack(side="left", padx=14)
+        self.eta = ctk.CTkLabel(top, text="", font=F(12), text_color=MUTED)
+        self.eta.pack(side="left")
+        self._eta_at = 0.0
 
         # The switches wrap onto more rows when the window is narrow, instead of being cut off at the edge
         feats = self.feats = ctk.CTkFrame(self, fg_color="transparent", height=28)
@@ -1110,7 +1149,24 @@ class AccountCard(ctk.CTkFrame):
         except Exception:
             pass
 
+    def _refresh_eta(self):
+        """'Next rebirth in ~25 min' from the cash readings and the last rebirth cost read, for Auto rebirth."""
+        if time.time() < self._eta_at:
+            return
+        self._eta_at = time.time() + 30
+        text = ""
+        if self.acc.features.get("rebirth"):
+            when = stats.eta_text(self.app.engine.cash.rebirth_eta(self.acc.user_id))
+            if when:
+                text = "Rebirth ready" if when == "ready" else f"Next rebirth {when}"
+        if text != self.eta.cget("text"):
+            self.eta.configure(text=text)
+
     def refresh(self):
+        try:
+            self._refresh_eta()
+        except Exception:
+            pass
         alive = bool(self.acc.hwnd) and win.is_window(self.acc.hwnd)
         busy = not alive and self.app.is_launching(self.acc)
         st = self.acc.status if (alive or self.acc.status != "In game") else "Offline"
@@ -1131,6 +1187,9 @@ class AccountCard(ctk.CTkFrame):
     def _toggle(self, key, var):
         self.acc.features[key] = bool(var.get())
         self.app.save()
+        self._eta_at = 0.0
+        if key == "mute":
+            self.app.apply_mute(unmute_acc=self.acc)
 
     def _launch(self):
         if not (self.acc.hwnd and win.is_window(self.acc.hwnd)) and self.app.is_launching(self.acc):
@@ -1290,7 +1349,7 @@ class CatchesPage(ctk.CTkFrame):
         self._seen = None
         self._imgs = []
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
+        self.grid_rowconfigure(3, weight=1)
         head = ctk.CTkFrame(self, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", padx=28, pady=(26, 4))
         head.grid_columnconfigure(0, weight=1)
@@ -1300,8 +1359,11 @@ class CatchesPage(ctk.CTkFrame):
         self.today = ctk.CTkLabel(self, text="", font=F(12), text_color=MUTED, wraplength=760, justify="left",
                                   anchor="w")
         self.today.grid(row=1, column=0, sticky="w", padx=28, pady=(0, 8))
+        self.stats_box = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14, border_width=1, border_color=BORDER)
+        self.stats_box.grid(row=2, column=0, sticky="ew", padx=26, pady=(0, 8))
+        self._stats_key = None
         self.box = ctk.CTkScrollableFrame(self, fg_color="transparent")
-        self.box.grid(row=2, column=0, sticky="nsew", padx=18, pady=(0, 18))
+        self.box.grid(row=3, column=0, sticky="nsew", padx=18, pady=(0, 18))
         self.box.grid_columnconfigure(0, weight=1)
         self._limit = 30
         self.fill(force=True)
@@ -1310,6 +1372,48 @@ class CatchesPage(ctk.CTkFrame):
     def _more(self):
         self._limit += 30
         self.fill(force=True)
+
+    def _fill_stats(self, rows, force=False):
+        """Rare catches per account and tier (today / this week / all kept), and how often each tier comes."""
+        key = (len(rows), rows[0]["id"] if rows else "", int(time.time() // 3600))
+        if key == self._stats_key and not force:
+            return
+        self._stats_key = key
+        box = self.stats_box
+        for w in box.winfo_children():
+            w.destroy()
+        st = stats.catch_stats(self.app.engine.catches.items)
+        if not st["tiers"]:
+            box.grid_remove()
+            return
+        box.grid()
+        tiers = st["tiers"]
+        ctk.CTkLabel(box, text="Stats", font=F(14, "bold"), text_color=TEXT).grid(
+            row=0, column=0, sticky="w", padx=(16, 8), pady=(10, 2))
+        ctk.CTkLabel(box, text="each: total kept, then today · this week", font=F(11), text_color=MUTED).grid(
+            row=0, column=1, columnspan=len(tiers), sticky="w", pady=(10, 2))
+        for c, tier in enumerate(tiers, start=1):
+            box.grid_columnconfigure(c, weight=1, uniform="tier")
+            ctk.CTkLabel(box, text=tier, font=F(12, "bold"), text_color=TIER_COLORS.get(tier, TEXT)).grid(
+                row=1, column=c, sticky="w", padx=6)
+        users = st["users"] + (["All"] if len(st["users"]) > 1 else [])
+        for r, user in enumerate(users, start=2):
+            ctk.CTkLabel(box, text=user, font=F(12, "bold" if user == "All" else "normal"), text_color=TEXT).grid(
+                row=r, column=0, sticky="w", padx=(16, 8), pady=1)
+            for c, tier in enumerate(tiers, start=1):
+                day, week, total = st["count"].get((user, tier), (0, 0, 0))
+                cell = ctk.CTkFrame(box, fg_color="transparent")
+                cell.grid(row=r, column=c, sticky="w", padx=6, pady=1)
+                ctk.CTkLabel(cell, text=str(total), font=F(13, "bold"),
+                             text_color=TEXT if total else MUTED).pack(side="left")
+                ctk.CTkLabel(cell, text=f"  {day} · {week}", font=F(11), text_color=MUTED).pack(side="left")
+        gaps = [f"{t} every ~{stats.gap_text(st['gap'][t])}" for t in tiers if t in st["gap"]]
+        if gaps:
+            ctk.CTkLabel(box, text="On average (all accounts): " + "   ·   ".join(gaps), font=F(11),
+                         text_color=MUTED, wraplength=720, justify="left").grid(
+                row=len(users) + 2, column=0, columnspan=len(tiers) + 1, sticky="w", padx=16, pady=(4, 10))
+        else:
+            ctk.CTkLabel(box, text="", height=4).grid(row=len(users) + 2, column=0)
 
     def on_show(self):
         self.fill()
@@ -1326,6 +1430,7 @@ class CatchesPage(ctk.CTkFrame):
         rows = allrows[:self._limit]
         key = (len(allrows), allrows[0]["id"] if allrows else "", self._limit)
         self.today.configure(text="Today: " + "   ·   ".join(self.app.summary_text()))
+        self._fill_stats(allrows, force)
         if key == self._seen and not force:
             return
         self._seen = key
@@ -1711,6 +1816,10 @@ SETTINGS_FORM = [
          "a key the game uses (like F9, the 1-0 slot keys or E)."),
         ("clip_delay_s", "Press it this long after the catch (s)", float,
          "So the name reveal and the odds are in the clip too. 2 is fine for most software."),
+        ("clip_god", "Clip God catches", bool, "Turn off the tiers you don't want clips of."),
+        ("clip_omniscient", "Clip Omniscient catches", bool, ""),
+        ("clip_apex", "Clip Apex catches", bool, ""),
+        ("clip_transcendent", "Clip Transcendent catches", bool, ""),
     ]),
 ]
 

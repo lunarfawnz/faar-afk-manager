@@ -881,12 +881,12 @@ class Engine:
         except Exception:
             pass
         self.feed(f"rare_{kind}", f"{tier} catch!", body, acc, jpeg)
-        self._clip(acc, s)
+        self._clip(acc, s, kind)
 
-    def _clip(self, acc, s):
+    def _clip(self, acc, s, kind):
         """Presses the user's clipping software's 'save clip' hotkey, so the cutscene they just got is kept."""
         key = str(s.get("clip_key", "") or "").strip()
-        if not key:
+        if not key or not s.get(f"clip_{kind}", True):
             return
         try:
             delay = max(0.0, float(s.get("clip_delay_s", 2) or 0))
@@ -1888,6 +1888,7 @@ def do_rebirth_builtin(ctx):
         cost, _ = money.read(ctx.shot, money.cost_box, wait=ctx.wait)
         if cost is not None:
             ctx.st.rebirth_cost = cost
+            ctx.e.cash.set_cost(ctx.acc.user_id, cost[0])
         if cash is not None and cost is not None and cash[0] < cost[0]:
             ctx.log(f"Rebirth costs {money.text(cost)} and you have {money.text(cash)}. Not yet, closing the menu.")
             _builtin_close_x(ctx, lambda im: builtin.rebirth_button(im) is not None)
@@ -1909,6 +1910,7 @@ def do_rebirth_builtin(ctx):
             new, _ = money.read(ctx.shot, money.cost_box, wait=ctx.wait)
             if new is not None and new[0] != cost[0]:
                 ctx.st.rebirth_cost = new
+                ctx.e.cash.set_cost(ctx.acc.user_id, new[0])
                 ctx.log(f"Next rebirth costs {money.text(new)}.")
     ctx.wait(1.5)
     if builtin.sacrifice_popup(ctx.shot()):

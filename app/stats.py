@@ -176,6 +176,37 @@ class Cash:
             self.data[str(uid)] = pts
             _write(self.path, self.data)
 
+    def set_cost(self, uid, value):
+        """The last rebirth cost read for this account, kept so the estimate survives a restart."""
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return
+        with self.lock:
+            self.data.setdefault("_costs", {})[str(uid)] = [int(time.time()), value]
+            _write(self.path, self.data)
+
+    def cost(self, uid):
+        with self.lock:
+            got = (self.data.get("_costs") or {}).get(str(uid))
+        return got[1] if got else None
+
+    def rebirth_eta(self, uid):
+        """Seconds until this account can afford its next rebirth: 0 = it can now, None = not known (no rebirth
+        cost read yet, or not enough cash readings for a rate)."""
+        cost = self.cost(uid)
+        pts = self.points(uid, 24)
+        if not cost or not pts:
+            return None
+        # The rate since the last rebirth (cash drops when it rebirths), else over the day
+        since = [p for p in pts if p[0] >= pts[-1][0] - 3 * 3600]
+        rate = per_hour(since) or per_hour(pts)
+        t, cash = pts[-1]
+        if not rate or rate <= 0:
+            return 0 if cash >= cost else None
+        cash += rate * max(0.0, time.time() - t) / 3600
+        return 0 if cash >= cost else (cost - cash) / rate * 3600
+
     def points(self, uid, hours=24):
         now = time.time()
         with self.lock:
@@ -285,3 +316,53 @@ def bundle_debug(dest_dir, log_lines=3000):
                                 f"{len(folders)} catch(es) whose name couldn't be read. Each folder is named "
                                 f"<time>_<account>_<what the app thought it was>.\n", zipfile.ZIP_DEFLATED)
     return path
+
+
+def eta_text(secs):
+    """'in ~25 min', 'in ~3.5 h', 'ready'; '' when not known."""
+    if secs is None:
+        return ""
+    if secs <= 0:
+        return "ready"
+    if secs < 90 * 60:
+        return f"in ~{max(1, round(secs / 60))} min"
+    if secs < 48 * 3600:
+        return f"in ~{secs / 3600:.1f} h".replace(".0 h", " h")
+    return f"in ~{secs / 86400:.1f} days".replace(".0 days", " days")
+
+
+def gap_text(secs):
+    if secs < 3600:
+        return f"{max(1, round(secs / 60))} min"
+    if secs < 48 * 3600:
+        return f"{secs / 3600:.1f} h".replace(".0 h", " h")
+    return f"{secs / 86400:.1f} days".replace(".0 days", " days")
+
+
+CATCH_TIERS = ["God", "Omniscient", "Apex", "Transcendent", "Paradox"]
+
+
+def catch_stats(items, now=None):
+    """Counts per account and tier from the catch history.
+    Returns {"users": [names, most catches first], "tiers": [tiers seen, rarity order],
+             "count": {(user, tier): (last 24 h, last 7 days, all kept)}, ... with user "All" for everyone,
+             "gap": {tier: average seconds between catches, over all accounts (needs 2+)}}"""
+    now = now or time.time()
+    count, times = {}, {}
+    for e in items:
+        tier, user, t = e.get("tier") or "", e.get("user") or "?", float(e.get("t", 0))
+        if not tier:
+            continue
+        for who in (user, "All"):
+            d, w, a = count.get((who, tier), (0, 0, 0))
+            count[(who, tier)] = (d + (now - t < 86400), w + (now - t < 7 * 86400), a + 1)
+        times.setdefault(tier, []).append(t)
+    tiers = [t for t in CATCH_TIERS if t in times] + sorted(t for t in times if t not in CATCH_TIERS)
+    users = sorted({u for u, _ in count if u != "All"},
+                   key=lambda u: -sum(count.get((u, t), (0, 0, 0))[2] for t in tiers))
+    gap = {}
+    for tier, ts in times.items():
+        if len(ts) >= 2:
+            ts = sorted(ts)
+            gap[tier] = (ts[-1] - ts[0]) / (len(ts) - 1)
+    return {"users": users, "tiers": tiers, "count": count, "gap": gap}

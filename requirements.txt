@@ -6,3 +6,4 @@ requests
 psutil
 pytesseract
 cryptography
+pycaw

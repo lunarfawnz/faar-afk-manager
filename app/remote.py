@@ -327,11 +327,13 @@ class Remote:
                 "paused": a.user_id in app.engine.paused_accounts,
                 "cash": pts[-1][1] if pts else None,
                 "cash_rate": rate,
+                "rebirth_eta": (stats.eta_text(app.engine.cash.rebirth_eta(a.user_id))
+                                if a.features.get("rebirth") else ""),
                 "own_settings": bool(getattr(a, "overrides", None)),
                 "id": a.user_id, "name": a.username, "alive": alive,
                 "launching": app.is_launching(a),
                 "status": a.status if (alive or a.status != "In game") else "Offline",
-                "features": {k: bool(a.features.get(k, True)) for k, _ in FEATURES},
+                "features": {k: bool(a.features.get(k, k != "mute")) for k, _ in FEATURES},
                 "hallows": h,
             })
         return {
@@ -354,7 +356,7 @@ class Remote:
 
 FEATURES = [("boost_shop", "Boost shop"), ("selene", "Selene"), ("rebirth", "Auto rebirth"),
             ("hallows_eve", "Hallow's Eve"), ("anti_afk", "Anti-AFK"), ("ability", "Auto ability"),
-            ("rejoin", "Rejoin")]
+            ("rejoin", "Rejoin"), ("mute", "Mute")]
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),

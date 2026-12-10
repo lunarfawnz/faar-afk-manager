@@ -250,7 +250,7 @@ function renderAccounts() {
         <button data-shot="${a.id}" ${a.alive ? "" : "disabled"}>📷 View</button>
         <button data-test="${a.id}" ${a.alive ? "" : "disabled"}>🔍 Test</button></div>
       <div class="hint hidden" data-testtext="${a.id}"></div>
-      ${a.cash != null ? `<div class="cash">Cash <b>${money(a.cash)}</b>${a.cash_rate != null ? ` · <b>+${money(a.cash_rate)}</b>/hour` : ""}
+      ${a.cash != null ? `<div class="cash">Cash <b>${money(a.cash)}</b>${a.cash_rate != null ? ` · <b>+${money(a.cash_rate)}</b>/hour` : ""}${a.rebirth_eta ? ` · ${a.rebirth_eta == "ready" ? "<b>rebirth ready</b>" : `next rebirth <b>${esc(a.rebirth_eta)}</b>`}` : ""}
         · <a href="#" data-chart="${a.id}" style="color:var(--accent-hi)">chart</a></div>
         <svg class="chart hidden" data-chartbox="${a.id}"></svg>` : ""}
       <div class="chips">${state.features.map(([k, label]) =>

@@ -176,3 +176,37 @@ def apply_fps_cap(cap, store):
         write_fps_cap(path, old)
         return "Roblox's own FPS setting was put back."
     return ""
+
+
+def set_muted(mute, unmute):
+    """Mutes the Roblox clients whose process ids are in `mute` and unmutes those in `unmute`, the same as the
+    mute button for that app in Windows' volume mixer. Returns how many changed, or None if it can't be done
+    here (not Windows, or pycaw missing). A client that hasn't played any sound yet has no mixer entry; it's
+    caught on the next call."""
+    if not IS_WIN:
+        return None
+    if not (mute or unmute):
+        return 0
+    try:
+        import comtypes
+        from pycaw.pycaw import AudioUtilities
+    except Exception:
+        return None
+    comtypes.CoInitialize()   # COM is per thread, and this runs on a worker thread
+    try:
+        changed = 0
+        for sess in AudioUtilities.GetAllSessions():
+            pid = getattr(sess, "ProcessId", 0)
+            want = True if pid in mute else False if pid in unmute else None
+            if want is None:
+                continue
+            try:
+                vol = sess.SimpleAudioVolume
+                if bool(vol.GetMute()) != want:
+                    vol.SetMute(int(want), None)
+                    changed += 1
+            except Exception:
+                continue
+        return changed
+    finally:
+        comtypes.CoUninitialize()

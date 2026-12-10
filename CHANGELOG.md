@@ -2,6 +2,10 @@
 
 ## Next
 
+- New: Mute switch on each account. It mutes that Roblox window the same way the volume mixer does, so only your main makes sound. Turn it off to get the sound back, and closing the app unmutes the windows it muted. (It uses the pycaw package: the exe has it built in, and run.bat installs it by itself.)
+- New: choose which tiers press the clip hotkey (Settings > Clipping), like Apex and Transcendent only.
+- New: catch stats on the Catches page. For each account and tier it shows the number of catches kept, plus how many came today and this week, and how often each tier comes on average.
+- New: rebirth estimate. Accounts with Auto rebirth show "Next rebirth in ~25 min" (or "Rebirth ready") on their card and on the phone page. It's worked out from the cash readings and the last rebirth cost the app read, and that cost is remembered across restarts.
 - Fixed: on a smaller app window, the account switches (Anti-AFK, Auto ability, Rejoin, Tile...) were cut off at the edge. They now wrap onto a second row (or more) when there isn't room, so every switch can be reached.
 - New: each account can have its own FPS cap (⋯ → Account settings → "Cap this window's FPS at"), like 60 on your main and 15 on the alts to save CPU. The app writes it into Roblox's settings right before that account starts or rejoins. If the previous window had a different cap and is still opening, the app waits for it first so each window gets its own. Accounts without their own cap use the one in Settings > General. Key presses are held long enough for each window's own FPS.
 - New: "Save catch frames" button on the Catches page. It puts the frames the app saved from catches it couldn't name (plus the end of the activity log and the app version) into one zip in your Downloads folder and opens the folder, so it's easy to send.
