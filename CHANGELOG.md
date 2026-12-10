@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## v1.6.1
 
 - Fixed: a dark-blue or red scene could still be reported as a rare catch with no name (like an "Apex catch" on a night plot). Every real rare catch shows a catch message, so a cutscene look with no catch message at all is no longer reported. The log says so, and its frames are kept (marked "unconfirmed") in case it was real.
 
