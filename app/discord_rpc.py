@@ -11,7 +11,7 @@ import uuid
 
 # The "FAAR Manager" application on Discord's developer portal. Its ID is public (it's what Discord shows as the
 # game name); it isn't a secret.
-APP_ID = ""
+APP_ID = "1580566888415625278"
 ICON_URL = "https://raw.githubusercontent.com/lunarfawnz/faar-afk-manager/main/assets/icon_256.png"
 REPO_URL = "https://github.com/lunarfawnz/faar-afk-manager"
 
