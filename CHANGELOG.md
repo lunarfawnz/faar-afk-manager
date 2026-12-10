@@ -2,6 +2,7 @@
 
 ## Next
 
+- Fixed: with Mute on for an alt, other Roblox windows could start muted too (Windows remembers mute for the whole Roblox program). Each window's sound is now set once the app knows which account it is: Mute accounts are muted, the rest are unmuted. A mute you set yourself in the volume mixer afterwards is left alone.
 - Fixed: the arrow on the "Update to v…" button showed as an empty box.
 
 ## v1.6.1

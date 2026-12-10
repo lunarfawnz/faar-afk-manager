@@ -308,19 +308,29 @@ class App(ctk.CTk):
     def apply_mute(self, closing=False, unmute_acc=None):
         if not win.IS_WIN:
             return
+        # Windows remembers mute per program, and every Roblox window is the same program, so a new window can
+        # start muted just because an alt was muted. So each window is set once it's known which account it is:
+        # accounts with Mute on stay muted; the others are unmuted once when their window is first linked (after
+        # that, a mute you set yourself in the volume mixer is left alone).
         alive = [a for a in self.accounts if a.pid and a.hwnd]
-        mute = set() if closing else {a.pid for a in alive if a.features.get("mute")}
-        muted = getattr(self, "_muted", set())
-        unmute = (muted | ({a.pid for a in alive if a.features.get("mute")} if closing else set())) - mute
-        if unmute_acc is not None and unmute_acc.pid and not unmute_acc.features.get("mute"):
-            unmute.add(unmute_acc.pid)
+        live = {a.pid for a in alive}
+        done = getattr(self, "_mute_seen", set()) & live
+        self._mute_seen = done
+        if closing:
+            mute, unmute = set(), {a.pid for a in alive}
+        else:
+            mute = {a.pid for a in alive if a.features.get("mute")}
+            unmute = {a.pid for a in alive if not a.features.get("mute") and a.pid not in done}
+            if unmute_acc is not None and unmute_acc.pid and not unmute_acc.features.get("mute"):
+                unmute.add(unmute_acc.pid)
 
         def work():
             got = optimize.set_muted(mute, unmute)
+            if got:
+                self._mute_seen |= got & unmute
             if got is None and mute and not getattr(self, "_mute_warned", False):
                 self._mute_warned = True
                 self.log("Couldn't mute Roblox: the 'pycaw' package is missing. Run: pip install pycaw", level="warn")
-        self._muted = set(mute)
         if closing:
             work()
         else:

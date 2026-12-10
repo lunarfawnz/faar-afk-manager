@@ -181,7 +181,7 @@ def set_muted(mute, unmute):
     if not IS_WIN:
         return None
     if not (mute or unmute):
-        return 0
+        return set()
     try:
         import comtypes
         from pycaw.pycaw import AudioUtilities
@@ -189,7 +189,7 @@ def set_muted(mute, unmute):
         return None
     comtypes.CoInitialize()
     try:
-        changed = 0
+        found = set()   # windows whose sound was found and set (a window has none until it plays a sound)
         for sess in AudioUtilities.GetAllSessions():
             pid = getattr(sess, "ProcessId", 0)
             want = True if pid in mute else False if pid in unmute else None
@@ -199,9 +199,9 @@ def set_muted(mute, unmute):
                 vol = sess.SimpleAudioVolume
                 if bool(vol.GetMute()) != want:
                     vol.SetMute(int(want), None)
-                    changed += 1
+                found.add(pid)
             except Exception:
                 continue
-        return changed
+        return found
     finally:
         comtypes.CoUninitialize()
