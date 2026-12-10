@@ -861,6 +861,21 @@ class Engine:
                 kind = ktier
             name = known
         tier = rare.TIERS[kind]
+        # Every real rare catch shows text: the "You have caught [Tier]" box (Omniscient to Transcendent) or the big
+        # "You Have Caught ... With a 1/N Chance" text (all of them). A cutscene look with none of that text is a
+        # dark-blue or red scene, not a catch (a menu over Hell's Gates, a night plot, a lower tier...).
+        confirmed = bool(st.rare_tiers or name or st.rare_odds or st.rare_big or st.rare_ann or st.rare_reads)
+        if not confirmed and builtin.ocr_ready():
+            self.log(f"Something that looked like the {tier} cutscene played, but no catch message came, so it "
+                     "isn't reported.", acc)
+            if st.rare_dbg:
+                stats.save_debug_frames(f"{int(time.time())}_{acc.username}_{kind}_unconfirmed", st.rare_dbg)
+            st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
+            st.rare_ann, st.rare_big, st.rare_lower, st.rare_shot = [], [], [], None
+            st.rare_dbg, st.rare_dbg_t = [], 0.0
+            st.rare_cool = time.time() + rare.COOLDOWN
+            self._clip_release(acc)
+            return
         st.rare_ann, st.rare_big = [], []
         odds = max(set(st.rare_odds), key=lambda o: (st.rare_odds.count(o), len(o))) if st.rare_odds else ""
         st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
