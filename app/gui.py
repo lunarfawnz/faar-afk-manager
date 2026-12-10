@@ -1349,7 +1349,7 @@ class CatchesPage(ctk.CTkFrame):
         self._seen = None
         self._imgs = []
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(3, weight=1)
+        self.grid_rowconfigure(4, weight=1)
         head = ctk.CTkFrame(self, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", padx=28, pady=(26, 4))
         head.grid_columnconfigure(0, weight=1)
@@ -1362,8 +1362,17 @@ class CatchesPage(ctk.CTkFrame):
         self.stats_box = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14, border_width=1, border_color=BORDER)
         self.stats_box.grid(row=2, column=0, sticky="ew", padx=26, pady=(0, 8))
         self._stats_key = None
+        # Tabs: all catches, or one tier at a time
+        self._tab = "All"
+        self.tabs = ctk.CTkSegmentedButton(self, values=["All"], command=self._pick_tab, font=F(13),
+                                           selected_color=ACCENT, selected_hover_color=ACCENT_HI,
+                                           unselected_color=CARD, unselected_hover_color=CARD_HI,
+                                           fg_color=CARD, text_color=TEXT)
+        self.tabs.set("All")
+        self.tabs.grid(row=3, column=0, sticky="w", padx=26, pady=(2, 6))
+        self._tab_values = ["All"]
         self.box = ctk.CTkScrollableFrame(self, fg_color="transparent")
-        self.box.grid(row=3, column=0, sticky="nsew", padx=18, pady=(0, 18))
+        self.box.grid(row=4, column=0, sticky="nsew", padx=18, pady=(0, 18))
         self.box.grid_columnconfigure(0, weight=1)
         self._limit = 30
         self.fill(force=True)
@@ -1372,6 +1381,26 @@ class CatchesPage(ctk.CTkFrame):
     def _more(self):
         self._limit += 30
         self.fill(force=True)
+
+    def _pick_tab(self, label):
+        self._tab = label.split(" (")[0]
+        self._limit = 30
+        self.fill(force=True)
+
+    def _fill_tabs(self, allrows):
+        """'All (80)', then a tab per tier that has catches, rarest last: 'God (69)', 'Omniscient (11)'..."""
+        counts = {}
+        for e in allrows:
+            counts[e.get("tier", "")] = counts.get(e.get("tier", ""), 0) + 1
+        order = [t for t in stats.CATCH_TIERS if counts.get(t)] + sorted(t for t in counts if t and
+                                                                          t not in stats.CATCH_TIERS)
+        values = [f"All ({len(allrows)})"] + [f"{t} ({counts[t]})" for t in order]
+        if self._tab != "All" and self._tab not in order:
+            self._tab = "All"
+        if values != self._tab_values:
+            self._tab_values = values
+            self.tabs.configure(values=values)
+        self.tabs.set(next(v for v in values if v.split(" (")[0] == self._tab))
 
     def _fill_stats(self, rows, force=False):
         """Rare catches per account and tier (today / this week / all kept), and how often each tier comes."""
@@ -1426,11 +1455,13 @@ class CatchesPage(ctk.CTkFrame):
             self.after(5000, self._tick)
 
     def fill(self, force=False):
-        allrows = self.app.engine.catches.recent(300)
-        rows = allrows[:self._limit]
-        key = (len(allrows), allrows[0]["id"] if allrows else "", self._limit)
+        everything = self.app.engine.catches.recent(300)
         self.today.configure(text="Today: " + "   ·   ".join(self.app.summary_text()))
-        self._fill_stats(allrows, force)
+        self._fill_stats(everything, force)
+        self._fill_tabs(everything)
+        allrows = everything if self._tab == "All" else [e for e in everything if e.get("tier") == self._tab]
+        rows = allrows[:self._limit]
+        key = (len(everything), everything[0]["id"] if everything else "", self._limit, self._tab)
         if key == self._seen and not force:
             return
         self._seen = key

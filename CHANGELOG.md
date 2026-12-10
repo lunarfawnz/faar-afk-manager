@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- New: tabs on the Catches page: All, then one per tier you've caught (God, Omniscient, Apex, Transcendent...), each with its count. A tier's tab appears with its first catch.
+
 ## v1.6.0
 
 - New: Mute switch on each account. It mutes that Roblox window the same way the volume mixer does, so only your main makes sound. Turn it off to get the sound back, and closing the app unmutes the windows it muted. (It uses the pycaw package: the exe has it built in, and run.bat installs it by itself.)
