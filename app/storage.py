@@ -197,6 +197,8 @@ DEFAULT_SETTINGS = {
     "notify_rare_god": True,
     "notify_rare_omniscient": True,
     "notify_rare_apex": True,
+    "clip_key": "",
+    "clip_delay_s": 2,
     "notify_summary": True,
     "daily_summary": True,
     "daily_summary_time": "22:00",

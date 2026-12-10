@@ -795,6 +795,8 @@ class Engine:
                 low = max(set(st.rare_lower), key=st.rare_lower.count)
                 self.log(f"The catch message says {rare.LOWER[low]}, not {rare.TIERS[kind]}, so it isn't "
                          "reported.", acc)
+                if st.rare_dbg:   # kept so the look of the two cutscenes can be told apart later
+                    stats.save_debug_frames(f"{int(now)}_{acc.username}_{kind}_was_{low}", st.rare_dbg)
                 st.rare_pending, st.rare_reads, st.rare_tiers, st.rare_odds, st.rare_lower = None, [], [], [], []
                 st.rare_ann, st.rare_big, st.rare_first, st.rare_shot = [], [], 0.0, None
                 st.rare_dbg, st.rare_dbg_t = [], 0.0
@@ -879,6 +881,31 @@ class Engine:
         except Exception:
             pass
         self.feed(f"rare_{kind}", f"{tier} catch!", body, acc, jpeg)
+        self._clip(acc, s)
+
+    def _clip(self, acc, s):
+        """Presses the user's clipping software's 'save clip' hotkey, so the cutscene they just got is kept."""
+        key = str(s.get("clip_key", "") or "").strip()
+        if not key:
+            return
+        try:
+            delay = max(0.0, float(s.get("clip_delay_s", 2) or 0))
+        except (TypeError, ValueError):
+            delay = 2.0
+
+        def go():
+            time.sleep(delay)
+            # Not in the middle of the app's own clicks and key presses: a held Alt or Ctrl would change them
+            got = self.input_lock.acquire(timeout_s=30)
+            try:
+                win.press_combo(key)
+                self.log(f"Pressed the clip hotkey ({key}).", acc)
+            except Exception as e:
+                self.log(f"Couldn't press the clip hotkey ({key}): {e}", acc, "warn")
+            finally:
+                if got:
+                    self.input_lock.release()
+        threading.Thread(target=go, daemon=True).start()
 
     def _frozen_check(self, acc, st, s, img):
         """Restarts a window that's 'Not Responding' or whose picture hasn't changed at all for a while."""
@@ -1948,7 +1975,7 @@ def account_settings(s, acc):
     return merged
 
 
-OVERRIDABLE = ("buy_unknown_items", "char_slots", "rebirth_every_min", "mutation_word")
+OVERRIDABLE = ("buy_unknown_items", "char_slots", "rebirth_every_min", "mutation_word", "roblox_fps_cap")
 
 
 def st_busy(engine, acc):

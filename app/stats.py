@@ -252,3 +252,36 @@ def cash_text(v):
     if "." in num:
         num = num.rstrip("0").rstrip(".")
     return "$" + num + SUFFIXES[i]
+
+
+def bundle_debug(dest_dir, log_lines=3000):
+    """Zips the saved catch frames, with the end of the activity log (which says what was detected) and the app
+    version, into one file that's easy to send. Returns its path, or None if there are no frames."""
+    import zipfile
+    from .version import __version__
+    folders = []
+    if os.path.isdir(DEBUG_DIR):
+        folders = sorted(d for d in os.listdir(DEBUG_DIR) if os.path.isdir(os.path.join(DEBUG_DIR, d)))
+    if not folders:
+        return None
+    os.makedirs(dest_dir, exist_ok=True)
+    path = os.path.join(dest_dir, time.strftime("FAAR catch frames %Y-%m-%d %H%M.zip"))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:   # the frames are JPEGs already
+        for d in folders:
+            for name in sorted(os.listdir(os.path.join(DEBUG_DIR, d))):
+                full = os.path.join(DEBUG_DIR, d, name)
+                if os.path.isfile(full):
+                    z.write(full, f"catch_debug/{d}/{name}")
+        log = os.path.join(storage.DATA_DIR, "log.txt")
+        if os.path.isfile(log):
+            try:
+                with open(log, "r", encoding="utf-8", errors="replace") as f:
+                    tail = f.readlines()[-log_lines:]
+                z.writestr("log_end.txt", "".join(tail), zipfile.ZIP_DEFLATED)
+            except OSError:
+                pass
+        z.writestr("about.txt", f"FAAR Manager {__version__}\n"
+                                f"Made {time.strftime('%Y-%m-%d %H:%M')}\n"
+                                f"{len(folders)} catch(es) whose name couldn't be read. Each folder is named "
+                                f"<time>_<account>_<what the app thought it was>.\n", zipfile.ZIP_DEFLATED)
+    return path

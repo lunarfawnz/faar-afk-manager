@@ -1,4 +1,5 @@
 import ctypes
+import re
 import sys
 import time
 
@@ -548,6 +549,60 @@ def key_event(name, down):
     i = INPUT(type=INPUT_KEYBOARD)
     i.u.ki = KEYBDINPUT(0, sc, flags | (0 if down else KEYEVENTF_KEYUP), 0, 0)
     _send(i)
+
+
+_COMBO_MODS = {"ctrl": 0xA2, "control": 0xA2, "alt": 0xA4, "shift": 0xA0, "win": 0x5B}
+_COMBO_KEYS = {"space": 0x20, "enter": 0x0D, "tab": 0x09, "escape": 0x1B, "esc": 0x1B, "backspace": 0x08,
+               "insert": 0x2D, "ins": 0x2D, "delete": 0x2E, "del": 0x2E, "home": 0x24, "end": 0x23,
+               "pageup": 0x21, "pgup": 0x21, "pagedown": 0x22, "pgdn": 0x22,
+               "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+               "printscreen": 0x2C, "prtsc": 0x2C, "pause": 0x13, "scrolllock": 0x91,
+               "minus": 0xBD, "-": 0xBD, "equals": 0xBB, "=": 0xBB, "comma": 0xBC, ",": 0xBC,
+               "period": 0xBE, ".": 0xBE, "slash": 0xBF, "/": 0xBF, "backquote": 0xC0, "`": 0xC0,
+               "semicolon": 0xBA, ";": 0xBA, "quote": 0xDE, "'": 0xDE,
+               "[": 0xDB, "]": 0xDD, "backslash": 0xDC, "\\": 0xDC}
+_COMBO_KEYS.update({f"f{n}": 0x6F + n for n in range(1, 25)})
+_COMBO_KEYS.update({f"num{n}": 0x60 + n for n in range(10)})
+_COMBO_KEYS.update({f"numpad{n}": 0x60 + n for n in range(10)})
+_COMBO_KEYS.update({c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"})
+_EXTENDED_VK = {0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x5B, 0xA3, 0xA5}
+
+
+def parse_combo(text):
+    """A hotkey like "alt+f10" or "ctrl+shift+s" as virtual keys, modifiers first. ValueError if it can't be used."""
+    parts = [p.strip().lower() for p in re.split(r"\s*\+\s*", str(text or "").strip()) if p.strip()]
+    if not parts:
+        raise ValueError("empty")
+    mods, key = parts[:-1], parts[-1]
+    if any(m not in _COMBO_MODS for m in mods) or len(set(mods)) != len(mods):
+        raise ValueError(f"unknown modifier in {text!r}")
+    if key in _COMBO_MODS:
+        raise ValueError("a hotkey needs a key, not only Ctrl/Alt/Shift")
+    if key not in _COMBO_KEYS:
+        raise ValueError(f"unknown key {key!r}")
+    return [_COMBO_MODS[m] for m in mods] + [_COMBO_KEYS[key]]
+
+
+def press_combo(text, hold=0.08):
+    """Presses a hotkey the way a person would: modifiers down, key, then everything up in reverse."""
+    vks = parse_combo(text)
+    _require()
+
+    def ev(vk, down):
+        i = INPUT(type=INPUT_KEYBOARD)
+        sc = user32.MapVirtualKeyW(vk, 0)   # some recorders look at the scan code, not just the key code
+        flags = (0 if down else KEYEVENTF_KEYUP) | (KEYEVENTF_EXTENDEDKEY if vk in _EXTENDED_VK else 0)
+        i.u.ki = KEYBDINPUT(vk, sc, flags, 0, 0)
+        _send(i)
+    try:
+        for vk in vks:
+            ev(vk, True)
+            time.sleep(0.03)
+        time.sleep(hold)
+    finally:
+        for vk in reversed(vks):
+            ev(vk, False)
+            time.sleep(0.02)
 
 
 def key_down_now(vk):

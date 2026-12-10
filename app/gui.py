@@ -128,6 +128,7 @@ class App(ctk.CTk):
         self.accounts = load_accounts()
         self._ui_q = queue.Queue()
         self._launch_lock = threading.Lock()
+        self._fps_pending, self._fps_cap_now = None, 0   # the last launch and the FPS cap it was given
         self.launching = {}
         self._arrange_guard = threading.Lock()
         self._arrange_due = 0.0
@@ -257,7 +258,7 @@ class App(ctk.CTk):
         else:
             self.update_btn.grid_remove()
 
-    def apply_graphics(self, quiet=False):
+    def apply_graphics(self, quiet=False, fps=True):
         if not win.IS_WIN:
             return
         low = bool(self.settings.get("opt_low_graphics"))
@@ -269,6 +270,8 @@ class App(ctk.CTk):
         if n and not quiet:
             self.log("Low graphics " + ("turned on" if low else "turned off") +
                      ". Restart the Roblox clients for it to take effect.")
+        if not fps:   # launches set each account's own cap right before it starts (_fps_before_launch)
+            return
         try:
             msg = optimize.apply_fps_cap(self.settings.get("roblox_fps_cap", 0), self.settings)
             if msg:
@@ -276,6 +279,34 @@ class App(ctk.CTk):
                 self.log(msg + " It applies to Roblox windows opened from now on.")
         except Exception as e:
             self.log(f"Couldn't change Roblox's FPS setting: {e}", level="warn")
+
+    def _fps_before_launch(self, acc):
+        """Roblox reads its 'Maximum Frame Rate' setting from its settings file as a client starts, so writing this
+        account's cap just before its launch gives each window its own FPS. If the previous launch used a
+        different cap and its window isn't up yet, wait for it first so it doesn't pick up this one."""
+        if not win.IS_WIN:
+            return
+        try:
+            cap = int(float(engine.account_settings(self.settings, acc).get("roblox_fps_cap", 0) or 0))
+        except (TypeError, ValueError):
+            cap = 0
+        prev = self._fps_pending
+        if prev and prev[1] != cap:
+            p = prev[0]
+            end = time.time() + 60
+            while time.time() < end and not (p.got or p.done):
+                acc.status = "Waiting for the last window (FPS)..."
+                time.sleep(0.3)
+            if p.got:
+                time.sleep(2)   # a moment for it to finish reading its settings
+        try:
+            msg = optimize.apply_fps_cap(cap, self.settings)
+            if msg:
+                save_settings(self.settings)
+                self.log(f"FPS cap for this window: {cap}." if cap else msg, acc)
+        except Exception as e:
+            self.log(f"Couldn't set Roblox's FPS for this window: {e}", acc, "warn")
+        self._fps_cap_now = cap
 
     def _optimize_tick(self):
         if not win.IS_WIN:
@@ -812,7 +843,7 @@ class App(ctk.CTk):
                         a.status = "Failed"
                         self.launching.pop(a.user_id, None)
                     return
-                self.apply_graphics(quiet=True)
+                self.apply_graphics(quiet=True, fps=False)
                 gap = max(0.0, float(self.settings["launch_gap_s"]))
                 for i, a in enumerate(todo):
                     job = self.launching.get(a.user_id)
@@ -820,9 +851,11 @@ class App(ctk.CTk):
                         a.status = "Offline"
                         self.launching.pop(a.user_id, None)
                         continue
+                    self._fps_before_launch(a)
                     a.status = "Starting Roblox..."
                     try:
                         p = roblox.start(a, place, link_code)
+                        self._fps_pending = (p, self._fps_cap_now)
                     except Exception as e:
                         a.status = "Failed"
                         self.launching.pop(a.user_id, None)
@@ -860,7 +893,8 @@ class App(ctk.CTk):
         with self._launch_lock:
             try:
                 place, link_code = self.ensure_place()
-                self.apply_graphics(quiet=True)
+                self.apply_graphics(quiet=True, fps=False)
+                self._fps_before_launch(acc)
                 acc.status = "Rejoining..."
                 acc.pid, acc.hwnd = roblox.launch(acc, place, status=lambda t: setattr(acc, "status", t),
                                                   link_code=link_code, known_pids=self._known_pids)
@@ -1095,7 +1129,7 @@ class AccountCard(ctk.CTkFrame):
         paused = self.acc.user_id in self.app.engine.paused_accounts
         m.add_command(label="Resume this account" if paused else "Pause this account only",
                       command=lambda: self.app.pause_account(self.acc))
-        m.add_command(label="Account settings (own shop items...)", command=lambda: AccountSettingsDialog(self.app, self.acc))
+        m.add_command(label="Account settings (own FPS cap, shop items...)", command=lambda: AccountSettingsDialog(self.app, self.acc))
         m.add_separator()
         m.add_command(label="Remove account", command=self._remove)
         m.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
@@ -1156,7 +1190,9 @@ class AccountSettingsDialog(ctk.CTkToplevel):
         for key, label, hint in (
                 ("char_slots", "Hallow's Eve character slots", "Like 2-4."),
                 ("rebirth_every_min", "Try rebirth every (min)", ""),
-                ("mutation_word", "Mutation to wait for", "")):
+                ("mutation_word", "Mutation to wait for", ""),
+                ("roblox_fps_cap", "Cap this window's FPS at",
+                 "Like 15 for an alt, 0 = Roblox's own setting. Applies from its next launch or rejoin.")):
             hint = (hint + " " if hint else "") + f"Empty = shared setting (now: {s.get(key, '') or 'not set'})."
             ctk.CTkLabel(body, text=label, font=F(12), text_color=TEXT).grid(row=r, column=0, sticky="w",
                                                                             padx=12, pady=(10, 0))
@@ -1204,6 +1240,13 @@ class AccountSettingsDialog(ctk.CTkToplevel):
                 except ValueError:
                     self.msg.configure(text="Rebirth minutes must be a number.")
                     return
+            if key == "roblox_fps_cap":
+                try:
+                    text = int(float(text))
+                    assert text >= 0
+                except (ValueError, AssertionError):
+                    self.msg.configure(text="The FPS cap must be a whole number (0 = Roblox's own setting).")
+                    return
             own[key] = text
         self.acc.overrides = own
         self.app.save()
@@ -1225,7 +1268,8 @@ class CatchesPage(ctk.CTkFrame):
         head.grid(row=0, column=0, sticky="ew", padx=28, pady=(26, 4))
         head.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(head, text="Catches", font=F(26, "bold"), text_color=TEXT).grid(row=0, column=0, sticky="w")
-        ghost_button(head, "Refresh", lambda: self.fill(force=True)).grid(row=0, column=1)
+        ghost_button(head, "Save catch frames", self._bundle, width=150).grid(row=0, column=1, padx=(0, 8))
+        ghost_button(head, "Refresh", lambda: self.fill(force=True)).grid(row=0, column=2)
         self.today = ctk.CTkLabel(self, text="", font=F(12), text_color=MUTED, wraplength=760, justify="left",
                                   anchor="w")
         self.today.grid(row=1, column=0, sticky="w", padx=28, pady=(0, 8))
@@ -1308,6 +1352,28 @@ class CatchesPage(ctk.CTkFrame):
                 os.startfile(path)
             except Exception:
                 pass
+
+    def _bundle(self):
+        """One zip of the frames saved from catches whose name couldn't be read, to send to whoever fixes it."""
+        dest = os.path.join(os.path.expanduser("~"), "Downloads")
+        if not os.path.isdir(dest):
+            dest = os.path.join(os.path.expanduser("~"), "Desktop")
+        try:
+            path = stats.bundle_debug(dest)
+        except Exception as e:
+            messagebox.showerror("Couldn't save", f"Couldn't make the zip: {e}")
+            return
+        if not path:
+            messagebox.showinfo("No catch frames", "There are no saved catch frames yet. The app saves the frames "
+                                "of a rare catch when it can't read the name, or when it may have got the tier "
+                                "wrong (the newest 3 are kept).")
+            return
+        self.app.log(f"Saved the catch frames to {path}")
+        try:
+            import subprocess
+            subprocess.Popen(["explorer", "/select,", path])   # opens the folder with the zip selected
+        except Exception:
+            messagebox.showinfo("Saved", f"Saved to:\n{path}")
 
     def _delete(self, cid):
         if messagebox.askyesno("Delete catch", "Remove this catch and its screenshot from the list?"):
@@ -1568,7 +1634,8 @@ SETTINGS_FORM = [
         ("roblox_fps_cap", "Cap Roblox's FPS at (0 = leave it alone)", int,
          "Writes Roblox's own 'Maximum Frame Rate' setting before each launch, which saves a lot of CPU and some "
          "RAM. Roblox's menu offers 30, 60, 75, 120, 144 and 240; 30 is a good AFK value. Set 0 to put back what "
-         "Roblox had before. Key presses are held long enough for this FPS automatically."),
+         "Roblox had before. Key presses are held long enough for this FPS automatically. Each account can have "
+         "its own cap (⋯ → Account settings), like 60 on your main and 15 on the alts."),
         ("restart_every_h", "Restart each Roblox every (hours, 0 = off)", float,
          "Closes and reopens each account after this many hours, one at a time, to free the memory Roblox "
          "piles up over long AFK runs. It waits until the account isn't busy (Hallow's Eve, Selene, a "
@@ -1606,6 +1673,17 @@ SETTINGS_FORM = [
         ("discord_rare", "Post rare catches (with a screenshot)", bool, ""),
         ("discord_dracula", "Post Draculas", bool, ""),
         ("discord_summary", "Post the daily summary", bool, ""),
+    ]),
+    ("Clipping", [
+        ("clip_key", "Clip hotkey (empty = off)", str,
+         "If you use clipping software (Medal, NVIDIA ShadowPlay/Instant Replay, AMD ReLive, OBS replay buffer, "
+         "Xbox Game Bar...), put its 'save clip' hotkey here, like alt+f10, f8 or win+alt+g. The app presses it "
+         "when a God, Omniscient, Apex or Transcendent catch is reported, so the clip has the whole cutscene: set "
+         "the clip length in your software to about 2 minutes (Transcendent's cutscene alone is about a minute). "
+         "It records what your software records (usually the focused window or the whole screen). Don't use "
+         "a key the game uses (like F9, the 1-0 slot keys or E)."),
+        ("clip_delay_s", "Press it this long after the catch (s)", float,
+         "So the name reveal and the odds are in the clip too. 2 is fine for most software."),
     ]),
 ]
 
@@ -1817,6 +1895,12 @@ def settings_problems(settings):
     hook = settings.get("discord_webhook", "")
     if hook and not discord_feed.valid(hook):
         errors.append("Discord webhook link")
+    clip = str(settings.get("clip_key", "") or "").strip()
+    if clip:
+        try:
+            win.parse_combo(clip)
+        except ValueError:
+            errors.append("Clip hotkey")
     try:
         hh, mm = (int(x) for x in str(settings.get("daily_summary_time", "")).split(":"))
         assert 0 <= hh < 24 and 0 <= mm < 60
