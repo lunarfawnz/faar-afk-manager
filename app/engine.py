@@ -164,7 +164,7 @@ class Engine:
         self.paused_accounts = set()
         self.started_at = 0.0
         self.clip_hold = None
-        self.feed = lambda kind, title, body, acc=None, jpeg=None: None
+        self.feed = lambda kind, title, body, acc=None, jpeg=None, shared=True: None
         self.rejoin_times = {}
         self.selene_queue = []
         self.selene_busy = None
@@ -885,7 +885,12 @@ class Engine:
             self.catches.add(acc.user_id, acc.username, tier, name, jpeg)
         except Exception:
             pass
-        self.feed(f"rare_{kind}", f"{tier} catch!", body, acc, jpeg)
+        # Without the text reader nothing can confirm it was a real catch, so it isn't posted to the shared FAAR
+        # channel (other people's dark scenes kept showing up there as nameless Apex catches)
+        if not confirmed:
+            self.log("The text reader (Tesseract) isn't installed, so this catch couldn't be checked against the "
+                     "catch message and isn't shared to the FAAR channel.", acc, "warn")
+        self.feed(f"rare_{kind}", f"{tier} catch!", body, acc, jpeg, shared=confirmed)
         self._clip(acc, s, kind)
 
     CLIP_HOLD_MAX = 200.0

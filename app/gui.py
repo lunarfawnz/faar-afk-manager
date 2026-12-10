@@ -467,11 +467,11 @@ class App(ctk.CTk):
             rows = [r for r in self.log_ring if r[0] > since]
         return [{"id": i, "text": line, "level": lvl} for i, line, lvl in rows[-200:]]
 
-    def post_feed(self, kind, title, body, acc=None, jpeg=None):
+    def post_feed(self, kind, title, body, acc=None, jpeg=None, shared=True):
         s = self.settings
         who = f"**{acc.username}**: " if acc is not None else ""
         log = lambda m, lvl="warn": self.log(m, level=lvl)
-        if acc is not None and s.get("share_catches", True) and kind not in SHARED_MUTED and (
+        if shared and acc is not None and s.get("share_catches", True) and kind not in SHARED_MUTED and (
                 kind.startswith("rare_") or (kind == "dracula" and s.get("share_draculas", False))):
             if community.relay():
                 m = re.match(r"Caught (.+?) \((.+?)\)", body)
