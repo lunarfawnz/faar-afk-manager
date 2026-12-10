@@ -55,8 +55,6 @@ def F(size=13, weight="normal"):
 
 
 def smooth_wheel():
-    """Scrolling a page with many widgets repaints every one of them per wheel event, and a fast scroll sends
-    dozens of events a second. This adds up the wheel events and scrolls once per frame instead."""
     cls = ctk.CTkScrollableFrame
     orig = getattr(cls, "_mouse_wheel_all", None)
     if orig is None or getattr(cls, "_faar_smooth", False) or not sys.platform.startswith("win"):
@@ -283,9 +281,6 @@ class App(ctk.CTk):
             self.log(f"Couldn't change Roblox's FPS setting: {e}", level="warn")
 
     def _fps_before_launch(self, acc):
-        """Roblox reads its 'Maximum Frame Rate' setting from its settings file as a client starts, so writing this
-        account's cap just before its launch gives each window its own FPS. If the previous launch used a
-        different cap and its window isn't up yet, wait for it first so it doesn't pick up this one."""
         if not win.IS_WIN:
             return
         try:
@@ -311,8 +306,6 @@ class App(ctk.CTk):
         self._fps_cap_now = cap
 
     def apply_mute(self, closing=False, unmute_acc=None):
-        """Mutes the accounts with Mute on and unmutes the ones turned off again (only those this app muted, or the
-        account whose switch was just turned off)."""
         if not win.IS_WIN:
             return
         alive = [a for a in self.accounts if a.pid and a.hwnd]
@@ -465,7 +458,6 @@ class App(ctk.CTk):
         return [{"id": i, "text": line, "level": lvl} for i, line, lvl in rows[-200:]]
 
     def post_feed(self, kind, title, body, acc=None, jpeg=None):
-        """Posts catches and Draculas to the Discord webhook from Settings, if it's set and switched on."""
         s = self.settings
         who = f"**{acc.username}**: " if acc is not None else ""
         log = lambda m, lvl="warn": self.log(m, level=lvl)
@@ -511,7 +503,6 @@ class App(ctk.CTk):
         self.log(f"{title}: " + " | ".join(lines))
 
     def _rpc_loop(self):
-        """Keeps the Discord profile status up to date (every 15 s; Discord allows 5 updates per 20 s)."""
         from . import discord_rpc
         from .version import __version__
         self.rpc = discord_rpc.Presence()
@@ -564,7 +555,6 @@ class App(ctk.CTk):
         save_settings(self.settings)
 
     def phone_test(self, acc):
-        """Runs Test detection for the phone. Returns (text, jpeg) or (error, None)."""
         if not (acc.hwnd and win.is_window(acc.hwnd)):
             return "This account's Roblox window isn't open.", None
         img = win.capture_window(acc.hwnd)
@@ -574,7 +564,6 @@ class App(ctk.CTk):
         return text, draw_boxes_jpeg(img, boxes)
 
     def phone_settings(self):
-        """The Settings page's fields for the phone, with their current values."""
         out = []
         for title, rows in phone_fields():
             items_ = []
@@ -589,7 +578,6 @@ class App(ctk.CTk):
         return out
 
     def apply_phone_settings(self, changes):
-        """Checks and saves settings sent from the phone. Returns (ok, message)."""
         types = {k: typ for _, rows in phone_fields() for k, _l, typ, _h in rows}
         labels = {k: lbl for _, rows in phone_fields() for k, lbl, _t, _h in rows}
         if not isinstance(changes, dict) or not changes:
@@ -775,7 +763,6 @@ class App(ctk.CTk):
         return self.pages[key]
 
     def _prebuild_pages(self):
-        """Builds the hidden pages one per pass, so the window stays responsive while they're made."""
         left = [k for k in self._page_makers if k not in self.pages]
         if left:
             self._ensure_page(left[0])
@@ -1137,7 +1124,6 @@ class AccountCard(ctk.CTkFrame):
             pass
 
     def _flow(self, width):
-        """Lays the switches out left to right, starting a new row when the next one wouldn't fit."""
         if width <= 1 or width == self._flow_w:
             return
         self._flow_w = width
@@ -1165,7 +1151,6 @@ class AccountCard(ctk.CTkFrame):
             pass
 
     def _refresh_eta(self):
-        """'Next rebirth in ~25 min' from the cash readings and the last rebirth cost read, for Auto rebirth."""
         if time.time() < self._eta_at:
             return
         self._eta_at = time.time() + 30
@@ -1248,8 +1233,6 @@ TIER_COLORS = {"God": "#d633ff", "Omniscient": "#e0262b", "Apex": "#00ceec", "Tr
 
 
 class AccountSettingsDialog(ctk.CTkToplevel):
-    """Per-account choices that override the shared Settings for just this account."""
-
     def __init__(self, app, acc):
         super().__init__(app)
         self.app, self.acc = app, acc
@@ -1356,8 +1339,6 @@ class AccountSettingsDialog(ctk.CTkToplevel):
 
 
 class CatchesPage(ctk.CTkFrame):
-    """Every rare catch with its screenshot, plus today's totals."""
-
     def __init__(self, master, app):
         super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
@@ -1402,7 +1383,6 @@ class CatchesPage(ctk.CTkFrame):
         self.fill(force=True)
 
     def _fill_tabs(self, allrows):
-        """'All (80)', then a tab per tier that has catches, rarest last: 'God (69)', 'Omniscient (11)'..."""
         counts = {}
         for e in allrows:
             counts[e.get("tier", "")] = counts.get(e.get("tier", ""), 0) + 1
@@ -1417,7 +1397,6 @@ class CatchesPage(ctk.CTkFrame):
         self.tabs.set(next(v for v in values if v.split(" (")[0] == self._tab))
 
     def _fill_stats(self, rows, force=False):
-        """Rare catches per account and tier (today / this week / all kept), and how often each tier comes."""
         key = (len(rows), rows[0]["id"] if rows else "", int(time.time() // 3600))
         if key == self._stats_key and not force:
             return
@@ -1531,7 +1510,6 @@ class CatchesPage(ctk.CTkFrame):
                 pass
 
     def _bundle(self):
-        """One zip of the frames saved from catches whose name couldn't be read, to send to whoever fixes it."""
         dest = os.path.join(os.path.expanduser("~"), "Downloads")
         if not os.path.isdir(dest):
             dest = os.path.join(os.path.expanduser("~"), "Desktop")
@@ -1958,7 +1936,6 @@ class AutomationPage(ctk.CTkFrame):
             ctk.CTkFrame(card, fg_color="transparent", height=10).grid(row=r, column=0)
 
     def _record_hotkey(self, button, var):
-        """Waits for the next key combo (like Alt+F10) and puts it in the box. Esc cancels; gives up after 10 s."""
         if getattr(self, "_recording", None):
             return
         root = self.winfo_toplevel()
@@ -2007,7 +1984,6 @@ class AutomationPage(ctk.CTkFrame):
         self.after(10000, finish)
 
     def reload(self):
-        """Shows the current settings in the boxes (after they were changed from the phone)."""
         for key, (v, typ) in self.vars.items():
             if typ in ("monitor", "monitor_keep") or key not in self.app.settings:
                 continue
@@ -2141,8 +2117,6 @@ _KEYSYMS = {"control_l": "ctrl", "control_r": "ctrl", "alt_l": "alt", "alt_r": "
 
 
 def hotkey_name(keysym):
-    """A Tk key name ('F10', 'Control_L', 'Prior', 'a') as the clip hotkey's name ('f10', 'ctrl', 'pageup', 'a'),
-    or "" for a key that can't be used."""
     k = str(keysym or "").lower()
     if k in _KEYSYMS:
         return _KEYSYMS[k]
@@ -2156,12 +2130,10 @@ def hotkey_name(keysym):
 
 
 def make_combo(mods, key):
-    """'alt+f10' from the held modifiers and the key, modifiers in a fixed order."""
     return "+".join([m for m in HOTKEY_MODS if m in mods] + [key])
 
 
 def settings_problems(settings):
-    """Values that can't be used, named the way the Settings page shows them."""
     errors = []
     if str(settings.get("char_slots", "")).strip() and not hallows.parse_slots(settings["char_slots"]):
         errors.append("Character slots")
@@ -2215,7 +2187,6 @@ def test_detection(app, acc):
 
 
 def detection_report(app, acc, img):
-    """What Test detection finds in this picture: (boxes to draw, one line of text)."""
     s = app.settings
     boxes, found = [], []
     p = builtin.selene_prompt(img)
@@ -2286,7 +2257,6 @@ def detection_report(app, acc, img):
 
 
 def draw_boxes_jpeg(img, boxes, width=1280):
-    """The picture with Test detection's boxes drawn on, as JPEG bytes (for the phone)."""
     pic = img.copy()
     for x, y, w, h, color, label in boxes:
         c = color.lstrip("#")

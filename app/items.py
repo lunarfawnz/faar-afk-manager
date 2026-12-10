@@ -213,7 +213,6 @@ def identify(img, buttons, shop):
 
 
 def card_title(img, rect, sc):
-    """The card's title text (lower case letters only), or ''."""
     if not builtin.ocr_ready() or rect is None or rect[1] < 0:
         return ""
     sub = _region(img, rect, sc, 0.05, 0.95, 0.0, 0.24)
@@ -235,7 +234,6 @@ def card_title(img, rect, sc):
 
 
 def title_guess(img, rect, sc, shop):
-    """Names a card from its title when the icon didn't match anything. Returns (key or None, title read)."""
     import difflib
     title = card_title(img, rect, sc)
     flat = title.replace(" ", "")

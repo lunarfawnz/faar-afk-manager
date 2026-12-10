@@ -42,7 +42,6 @@ def _hud(img):
 
 
 def cutscene(img):
-    """Which catch cutscene this frame belongs to, or None."""
     if img is None:
         return None
     st = _stats(img)
@@ -64,9 +63,6 @@ def cutscene(img):
 
 
 def _top_buttons(img):
-    """The SHOPS (green) and PLOT (cyan) buttons at the top: hidden during a cutscene. Checked with a low
-    brightness bar, because a menu or a Robux pop-up dims them (Hell's Gates' red sky behind a dimmed rebirth
-    menu otherwise looks like the Transcendent cutscene)."""
     h, w = img.shape[:2]
     band = img[int(h * .02):int(h * .10), int(w * .25):int(w * .75)]
     if band.size == 0:
@@ -84,8 +80,6 @@ BANG = "lI1i|!"
 
 
 def clean_name(raw):
-    """Keeps the character name: the last run of Capitalised words (small joining words like 'of' allowed).
-    The name is the last thing before the "!", and stray marks from the background come before it."""
     parts = re.split(r"[!}\])|]", raw)
     raw, ended = parts[0], len(parts) > 1
     words = re.findall(r"[A-Za-z']+", raw)
@@ -111,7 +105,6 @@ def clean_name(raw):
 
 
 def caught_texts(img):
-    """Every reading of the "You have caught [Tier] Name!" notice in this frame, as (tier, name) pairs."""
     if img is None or not builtin.ocr_ready():
         return []
     h, w = img.shape[:2]
@@ -147,7 +140,6 @@ def caught_text(img):
 
 
 def tier_of(read):
-    """Which rare tier the notice's [Tier] text names, or None."""
     for kind in TIERS:
         if tier_matches(read, kind):
             return kind
@@ -155,7 +147,6 @@ def tier_of(read):
 
 
 def lower_tier_of(read):
-    """Which lower (not notified) tier the [Tier] text names, or None."""
     if len(re.sub(r"[^a-z]", "", (read or "").lower())) < 5 or tier_of(read):
         return None
     for kind in LOWER:
@@ -176,12 +167,6 @@ def tier_matches(read, kind, table=TIERS):
 
 
 def best_name(reads, bang=True):
-    """reads: names in the order they were read. The notice types itself out letter by letter, so early reads
-    are cut short; the final text is the reading that agrees best with the later ones.
-
-    The box always ends the name with "!". Reads ending in "!" saw it as a mark, so their name is complete and
-    trusted first. Otherwise the reader turned the "!" into a letter (usually "l", as in "Exodial" for
-    "Exodia!"), so that last letter is dropped. bang=False for text with no "!" after the name."""
     import difflib
     tiers = {t.lower() for t in TIERS.values()}
     names = [n for n in reads if n and len(n.rstrip("!")) >= 3 and n.rstrip("!").lower() not in tiers]
@@ -215,7 +200,6 @@ def _letter_fills(band, thr):
 
 
 def announcement_texts(img):
-    """Readings of the big announcement in this frame, as (catcher, name, odds) tuples."""
     if img is None or not builtin.ocr_ready():
         return []
     h, w = img.shape[:2]
@@ -252,14 +236,11 @@ BIG_WAIT = 15.0
 
 
 def big_lower(flat):
-    """The lower tier named as "[Celestial]" in the big text, or None."""
     m = re.search(r"\[\s*([A-Za-z]{4,14})\s*[\]\)\}1l|]", flat)
     return lower_tier_of(m.group(1)) if m else None
 
 
 def big_texts(img):
-    """Readings of the big catch text in this frame, as (name, odds) tuples (either may be "").
-    A lower tier named in it ("[Celestial]") comes back as ("", "", tier)."""
     if img is None or not builtin.ocr_ready():
         return []
     h, w = img.shape[:2]
@@ -333,7 +314,6 @@ def _flat(text):
 
 
 def _closeness(read, known):
-    """How well one reading fits a known name (0..1)."""
     import difflib
     r, k = _flat(read.rstrip("!")), _flat(known)
     if len(r) < 3 or not k:
@@ -351,9 +331,6 @@ def _closeness(read, known):
 
 
 def match_known(reads, kind=None, strict=False):
-    """The known name that best fits all the readings, as (name, tier, closeness), or None.
-    Each reading votes for the names it's close to; later full readings outweigh early partial ones.
-    strict: kind came from the catch message itself, so only that tier's names are considered."""
     reads = [r for r in reads if r and len(_flat(r)) >= 3]
     if not reads:
         return None

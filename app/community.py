@@ -1,6 +1,3 @@
-"""The shared FAAR Discord feed. The webhook link is NOT in the source code or on GitHub: it's put inside the exe
-when it's built (build_exe.bat reads %LOCALAPPDATA%\\FAAR Manager\\build\\community_webhook.txt), or read from
-community_webhook.txt in the data folder when running from source."""
 import os
 import sys
 

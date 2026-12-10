@@ -176,7 +176,6 @@ def is_window(hwnd):
 
 
 def is_hung(hwnd):
-    """True when Windows considers the window 'Not Responding'."""
     try:
         return bool(IS_WIN and hwnd and user32.IsHungAppWindow(hwnd))
     except Exception:
@@ -569,7 +568,6 @@ _EXTENDED_VK = {0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x2C
 
 
 def parse_combo(text):
-    """A hotkey like "alt+f10" or "ctrl+shift+s" as virtual keys, modifiers first. ValueError if it can't be used."""
     parts = [p.strip().lower() for p in re.split(r"\s*\+\s*", str(text or "").strip()) if p.strip()]
     if not parts:
         raise ValueError("empty")
@@ -584,7 +582,6 @@ def parse_combo(text):
 
 
 def press_combo(text, hold=0.08):
-    """Presses a hotkey the way a person would: modifiers down, key, then everything up in reverse."""
     vks = parse_combo(text)
     _require()
 

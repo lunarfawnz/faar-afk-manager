@@ -716,8 +716,6 @@ class Engine:
         return jobs
 
     def _rare_loop(self, main):
-        """Watches every window for rare-catch cutscenes on its own thread, about once a second, so a shop visit,
-        a rejoin or a slow check on another account can't make it miss one. It only looks; it never clicks."""
         while main.is_alive() and not self._stop.is_set():
             t0 = time.time()
             try:
@@ -893,8 +891,6 @@ class Engine:
     CLIP_HOLD_MAX = 200.0
 
     def _clip_focus(self, acc, s, kind):
-        """Brings the catching window to the front as soon as its cutscene starts, and keeps it there until the clip
-        hotkey is pressed. Some clipping software (Medal) only records, and only clips, the focused game."""
         if not str(s.get("clip_key", "") or "").strip() or not s.get(f"clip_{kind}", True):
             return
         self.clip_hold = (acc.user_id, time.time() + self.CLIP_HOLD_MAX)
@@ -922,7 +918,6 @@ class Engine:
             self.clip_hold = None
 
     def _clip_wait(self, acc):
-        """Other accounts' clicks wait while a clip's window has the focus (they'd pull the focus away)."""
         while self.clip_hold and self.clip_hold[0] != acc.user_id and time.time() < self.clip_hold[1]:
             if self.interrupted():
                 return
@@ -931,7 +926,6 @@ class Engine:
             self.clip_hold = None
 
     def _clip(self, acc, s, kind):
-        """Presses the user's clipping software's 'save clip' hotkey, so the cutscene they just got is kept."""
         key = str(s.get("clip_key", "") or "").strip()
         if not key or not s.get(f"clip_{kind}", True):
             self._clip_release(acc)
@@ -959,7 +953,6 @@ class Engine:
         threading.Thread(target=go, daemon=True).start()
 
     def _frozen_check(self, acc, st, s, img):
-        """Restarts a window that's 'Not Responding' or whose picture hasn't changed at all for a while."""
         mins = float(s.get("frozen_restart_min", 10) or 0)
         if mins <= 0 or st.hold or not acc.features.get("rejoin", True) or acc.user_id in self.paused_accounts:
             st.frame_sig, st.frame_same_since, st.hung_since = None, 0.0, 0.0
@@ -1001,8 +994,6 @@ class Engine:
             self.cash.add(acc.user_id, val[0])
 
     def _stuck_check(self, acc, st, s):
-        """Tells you when an account's cash hasn't gone up for a while: it's probably not fishing (kicked to the
-        lobby, moved off its spot, a pop-up the app doesn't know). Once per stall."""
         mins = float(s.get("stuck_alert_min", 60) or 0)
         if mins <= 0 or acc.user_id in self.paused_accounts:
             st.stuck_warned = False
@@ -1250,7 +1241,6 @@ class Engine:
         return 0.0
 
     def _blind_put_away(self, acc, st, why):
-        """Undoes our own unconfirmed hold with one more press of the same key (the hotbar toggles)."""
         slot = st.blind_held
         st.blind_held = 0
         st.ending = True
@@ -1418,7 +1408,6 @@ class Engine:
 
 
 class Ctx:
-
     def __init__(self, engine, acc, st, s, interrupted=None):
         self.e, self.acc, self.st, self.s = engine, acc, st, s
         self._intr = interrupted or engine.interrupted
@@ -2011,7 +2000,6 @@ def game_frame(s):
 
 
 def account_settings(s, acc):
-    """The shared settings with this account's own choices (Account settings) laid on top."""
     own = getattr(acc, "overrides", None) or {}
     if not own:
         return s

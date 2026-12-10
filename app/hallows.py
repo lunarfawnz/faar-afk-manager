@@ -50,8 +50,6 @@ _dy_memo = {}
 
 
 def find_banner_dy(img):
-    """How far (in 1080p pixels) the event banner sits below where it normally is. The game sometimes draws it
-    further down, under the Shops/Plot/Fishing buttons. Found by reading the green "Event Duration" line."""
     if img is None or not builtin.ocr_ready():
         return None
     h, w = img.shape[:2]
@@ -84,7 +82,6 @@ def find_banner_dy(img):
 
 
 def banner_dy(img, cache=None):
-    """Banner offset, remembered for a while (per account when a cache dict is given)."""
     memo = cache if cache is not None else _dy_memo
     now = time.time()
     got = memo.get("banner_dy")
@@ -126,9 +123,6 @@ def hotbar_layout(img):
 
 
 def _find_layout(img):
-    """The hotbar at the usual HUD size for this window first. On some screens (big or maximized windows,
-    Windows display scaling) the game draws its HUD at another size, so other sizes are tried too, and the one
-    that finds a clear hotbar is remembered for this window size."""
     h, w = img.shape[:2]
     key = (h, w)
     first = hud_scale(img)
@@ -591,8 +585,6 @@ def _label_texts(img, n):
 
 
 def _star_row(line, s):
-    """A row of the rarity stars rather than a [Mutation] tag: several separate outlines that are all the same
-    size (a tag's letters join into one or two outlines of different sizes)."""
     if len(line) < 4:
         return False
     tol = max(2, int(round(2 * s)))
@@ -603,11 +595,6 @@ def _star_row(line, s):
 
 
 def slot_label(img, n):
-    """Looks for the [Mutation] tag above slot n without reading it.
-
-    Mutated characters get a bracketed name with a black outline between the stars and the slot; unmutated ones
-    have the stars right above the slot. Returns None if the area can't be seen, else
-    {"present": bool, "red": bool, "box": (x0, y0, x1, y1)}."""
     l, t, _, _ = slot_box(img, n)
     s = hud_scale(img)
     h_img, w_img = img.shape[:2]
@@ -663,7 +650,6 @@ def slot_label(img, n):
 
 
 def _keyed_texts(img, box, s):
-    """OCR of the tag using only pixels the colour of its letters, which works on any background."""
     sub = _crop(img, (box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2))
     if sub is None:
         return
@@ -758,8 +744,6 @@ UNKNOWN, UNKNOWN_RED = "mutated", "red mutation"
 
 
 def slot_mutation(img, n):
-    """'' when slot n has no mutation tag, else the mutation's name, or UNKNOWN / UNKNOWN_RED when the tag is
-    there but its word can't be read."""
     info = slot_label(img, n)
     if info is None:
         return ""
@@ -785,7 +769,6 @@ def slot_mutation(img, n):
 
 
 def _stars_in(img, box, s):
-    """True when box holds a row of same-sized, evenly spaced orange blobs (the rarity stars)."""
     sub = _crop(img, (box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2))
     if sub is None:
         return False
@@ -810,8 +793,6 @@ def _stars_in(img, box, s):
 
 
 def _dark_bg_tag(img, n):
-    """On a very dark background a tag's black outline melts into it, so the tag shape isn't found. Reading the
-    coloured letters still works there: a mutation name read the same way at least twice counts."""
     if not builtin.ocr_ready():
         return ""
     l, t, _, _ = slot_box(img, n)

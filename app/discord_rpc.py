@@ -1,7 +1,3 @@
-"""Discord Rich Presence: shows "Playing FAAR Manager" on your Discord profile, with how many accounts are running and
-for how long. Talks to the Discord app on this PC through its local pipe; nothing goes over the internet from here.
-
-Only the account count and the run time are shown, never account names."""
 import json
 import os
 import struct
@@ -61,8 +57,6 @@ class Presence:
         self.pipe = None
 
     def update(self, activity):
-        """activity: the dict to show, or None to clear. Only sends when it changed. Quietly does nothing if
-        Discord isn't running (and tries again next time)."""
         with self.lock:
             if activity == self.last and self.pipe:
                 return
@@ -92,8 +86,6 @@ class Presence:
 
 
 def activity(running, total, status, since, version):
-    """What to show. running/total: accounts with an open Roblox window / accounts added. status: Running, Paused or
-    Stopped. since: when automation started (unix time), shown by Discord as "00:42:10 elapsed"."""
     word = "account" if running == 1 else "accounts"
     act = {
         "details": (f"{running} of {total} accounts running" if total > running else f"{running} {word} running"),

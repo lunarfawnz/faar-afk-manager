@@ -1,6 +1,3 @@
-"""Things worth remembering between runs: daily counters, the rare catch history and cash readings.
-
-Everything lives in the data folder next to the settings. Nothing here ever holds a login."""
 import json
 import os
 import re
@@ -49,8 +46,6 @@ def _write(path, data):
 
 
 class Daily:
-    """{date: {user_id: {counter: n}}}"""
-
     def __init__(self, path=None):
         self.path = path or DAILY_FILE
         self.lock = threading.RLock()
@@ -80,7 +75,6 @@ class Daily:
 
 
 def summary_lines(daily, names, date=None):
-    """Readable lines for one day: totals, then the accounts with rare catches."""
     tot = daily.totals(date)
     parts = [f"{label} {tot[k]}" for k, label in COUNTERS if tot.get(k)]
     lines = [", ".join(parts) if parts else "Nothing counted today."]
@@ -92,8 +86,6 @@ def summary_lines(daily, names, date=None):
 
 
 class Catches:
-    """Rare catch history: newest last. Screenshots are kept as small JPEGs in the catches folder."""
-
     def __init__(self, path=None, folder=None):
         self.path = path or CATCH_FILE
         self.folder = folder or CATCH_DIR
@@ -156,8 +148,6 @@ class Catches:
 
 
 class Cash:
-    """{user_id: [[time, cash], ...]} over the last two days, for the cash-per-hour chart."""
-
     def __init__(self, path=None):
         self.path = path or CASH_FILE
         self.lock = threading.RLock()
@@ -176,7 +166,6 @@ class Cash:
             _write(self.path, self.data)
 
     def set_cost(self, uid, value):
-        """The last rebirth cost read for this account, kept so the estimate survives a restart."""
         try:
             value = float(value)
         except (TypeError, ValueError):
@@ -191,8 +180,6 @@ class Cash:
         return got[1] if got else None
 
     def rebirth_eta(self, uid):
-        """Seconds until this account can afford its next rebirth: 0 = it can now, None = not known (no rebirth
-        cost read yet, or not enough cash readings for a rate)."""
         cost = self.cost(uid)
         pts = self.points(uid, 24)
         if not cost or not pts:
@@ -212,12 +199,6 @@ class Cash:
 
 
 def clean_points(points):
-    """Drops cash readings that were misread. Cash is read from the screen, and now and then a digit or the
-    suffix comes out wrong (624Sx read as 6244Sx, or as 6.24Sx). One wrong high reading counted as a huge gain,
-    and one wrong low reading made the next normal one look like a huge gain, which is how 80Sx/hour showed up.
-      - a jump to 3x or more only counts once the next reading agrees it's that high;
-      - a fall to a third or less that's back up by the next reading is a misread, not a rebirth (after a real
-        rebirth cash starts again near zero and can't be back within 10 minutes)."""
     out = []
     for i, p in enumerate(points):
         v = p[1]
@@ -232,7 +213,6 @@ def clean_points(points):
 
 
 def per_hour(points):
-    """Cash gained per hour over the points given, ignoring drops (rebirths reset cash)."""
     points = clean_points(points)
     if len(points) < 2:
         return None
@@ -249,7 +229,6 @@ KEEP_DEBUG = 3
 
 
 def save_debug_frames(name, frames):
-    """Frames from a rare catch whose name couldn't be read; only the newest few catches are kept."""
     try:
         os.makedirs(DEBUG_DIR, exist_ok=True)
         folder = os.path.join(DEBUG_DIR, re.sub(r"[^\w.-]", "_", name))
@@ -270,7 +249,6 @@ SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "U
 
 
 def cash_text(v):
-    """Short cash text like the game's: 1234567 -> $1.23M."""
     if v is None:
         return "?"
     i = 0
@@ -284,8 +262,6 @@ def cash_text(v):
 
 
 def bundle_debug(dest_dir, log_lines=3000):
-    """Zips the saved catch frames, with the end of the activity log (which says what was detected) and the app
-    version, into one file that's easy to send. Returns its path, or None if there are no frames."""
     import zipfile
     from .version import __version__
     folders = []
@@ -317,7 +293,6 @@ def bundle_debug(dest_dir, log_lines=3000):
 
 
 def eta_text(secs):
-    """'in ~25 min', 'in ~3.5 h', 'ready'; '' when not known."""
     if secs is None:
         return ""
     if secs <= 0:
@@ -341,10 +316,6 @@ CATCH_TIERS = ["God", "Omniscient", "Apex", "Transcendent", "Paradox"]
 
 
 def catch_stats(items, now=None):
-    """Counts per account and tier from the catch history.
-    Returns {"users": [names, most catches first], "tiers": [tiers seen, rarity order],
-             "count": {(user, tier): (last 24 h, last 7 days, all kept)}, ... with user "All" for everyone,
-             "gap": {tier: average seconds between catches, over all accounts (needs 2+)}}"""
     now = now or time.time()
     count, times = {}, {}
     for e in items:

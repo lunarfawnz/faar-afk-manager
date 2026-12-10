@@ -1,5 +1,3 @@
-"""Posts to a Discord channel through a webhook the user pastes in. Only catch/summary text and game screenshots
-are ever sent; never logins, cookies or anything from the data folder."""
 import json
 import re
 import threading
@@ -14,7 +12,6 @@ def valid(url):
 
 
 def send(url, title, body, kind="", jpeg=None, log=None):
-    """Posts in the background. log(msg, level) is told about failures."""
     url = str(url or "").strip()
     if not valid(url):
         return False

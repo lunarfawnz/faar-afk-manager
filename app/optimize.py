@@ -178,10 +178,6 @@ def apply_fps_cap(cap, store):
 
 
 def set_muted(mute, unmute):
-    """Mutes the Roblox clients whose process ids are in `mute` and unmutes those in `unmute`, the same as the
-    mute button for that app in Windows' volume mixer. Returns how many changed, or None if it can't be done
-    here (not Windows, or pycaw missing). A client that hasn't played any sound yet has no mixer entry; it's
-    caught on the next call."""
     if not IS_WIN:
         return None
     if not (mute or unmute):

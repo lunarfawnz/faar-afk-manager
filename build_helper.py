@@ -1,14 +1,3 @@
-"""Helpers for build_exe.bat. Not part of the app.
-
-  py build_helper.py tessdeps <tesseract folder> <out folder>
-      Copies tesseract.exe and only the DLLs it really loads (followed through their own imports), instead of
-      every DLL in the Tesseract folder. The rest are for Tesseract's training tools and only make the exe bigger
-      and slower to start.
-
-  py build_helper.py patchspec <file.spec>
-      Drops OpenCV's video (ffmpeg) DLL from the build. The app never reads or writes video with OpenCV, and that
-      one file is tens of MB that the exe would unpack on every start.
-"""
 import os
 import shutil
 import sys
@@ -76,4 +65,4 @@ if __name__ == "__main__":
     elif cmd == "patchspec":
         patchspec(sys.argv[2])
     else:
-        print(__doc__)
+        print("usage: build_helper.py tessdeps <tesseract folder> <out folder> | patchspec <file.spec>")

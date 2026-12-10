@@ -246,8 +246,6 @@ STOCK_BOX = (-25, -110, 295, -32)
 
 
 def stock_status(img, x, y, sc, strict=False):
-    """strict: the card has other numbers where the stock count would be (fertilizers: "x1.25 Food", "x2 Food"),
-    so only "OUT OF STOCK" or a count that says "Left" is believed."""
     if not ocr_ready():
         return "ok", None
     l, t, r, b = STOCK_BOX

@@ -45,7 +45,6 @@ def _crash(exc_text):
 
 
 def splash(step, total, what):
-    """Shows what's loading on the start-up picture (exe only), with a small bar: '■■■□□□  Loading OpenCV'."""
     try:
         import pyi_splash
         n = 12
@@ -58,11 +57,11 @@ def splash(step, total, what):
 if __name__ == "__main__":
     try:
         splash(1, 5, "Loading OpenCV and NumPy")
-        import numpy  # noqa: F401  (loaded here so the splash can say so; the app uses it)
-        import cv2  # noqa: F401
+        import numpy
+        import cv2
         splash(2, 5, "Loading the text reader and window tools")
         from app import win
-        from app import builtin  # noqa: F401
+        from app import builtin
         splash(3, 5, "Loading the app")
         from app.gui import main
         splash(4, 5, "Opening the window")
