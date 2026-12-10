@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- New: Discord status. Your Discord profile shows "Playing FAAR Manager" with how many accounts are running and how long automation has been on (Settings > Daily summary and Discord, on by default). Needs the Discord app open on the same PC. Account names are never shown.
+
 ## v1.6.0
 
 - New: tabs on the Catches page: All, then one per tier you've caught (God, Omniscient, Apex, Transcendent...), each with its count. A tier's tab appears with its first catch.

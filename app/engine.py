@@ -162,6 +162,7 @@ class Engine:
         self.catches = stats.Catches()
         self.cash = stats.Cash()
         self.paused_accounts = set()
+        self.started_at = 0.0   # when automation was last started (for Discord's "elapsed" time)
         self.clip_hold = None   # (user_id, until): that window keeps the focus for a clip; others' clicks wait
         self.feed = lambda kind, title, body, acc=None, jpeg=None: None
         self.rejoin_times = {}
@@ -186,6 +187,7 @@ class Engine:
             self.states.clear()
             self.selene_queue, self.selene_busy = [], None
             self._thread = threading.Thread(target=self._loop, daemon=True)
+            self.started_at = time.time()
             self._thread.start()
             threading.Thread(target=self._rare_loop, args=(self._thread,), daemon=True).start()
             self.log("Automation started. F8 = pause/resume, F9 = stop.")

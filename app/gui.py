@@ -147,6 +147,7 @@ class App(ctk.CTk):
         self.engine.notify = self.remote.notify
         self.engine.feed = self.post_feed
         threading.Thread(target=self._daily_loop, daemon=True).start()
+        threading.Thread(target=self._rpc_loop, daemon=True).start()
         roblox.IDENTIFY = self.engine.logwatch.user_for_pid
         threading.Thread(target=self._linker, daemon=True).start()
         self._lowered, self._prio_warned, self._next_trim = set(), set(), time.time() + 120
@@ -510,6 +511,23 @@ class App(ctk.CTk):
         self.remote.notify("summary", title, lines[0] if not test else body)
         self.post_feed("summary", title, body)
         self.log(f"{title}: " + " | ".join(lines))
+
+    def _rpc_loop(self):
+        """Keeps the Discord profile status up to date (every 15 s; Discord allows 5 updates per 20 s)."""
+        from . import discord_rpc
+        from .version import __version__
+        self.rpc = discord_rpc.Presence()
+        while True:
+            try:
+                if self.settings.get("discord_rpc", True):
+                    running = sum(1 for a in self.accounts if a.hwnd and win.is_window(a.hwnd))
+                    self.rpc.update(discord_rpc.activity(running, len(self.accounts), self.engine.status,
+                                                         self.engine.started_at, __version__))
+                else:
+                    self.rpc.clear()
+            except Exception:
+                pass
+            time.sleep(15)
 
     def _daily_loop(self):
         while True:
@@ -1005,6 +1023,10 @@ class App(ctk.CTk):
         finally:
             try:   # sound back on for the windows this app muted, as they stay open
                 self.apply_mute(closing=True)
+            except Exception:
+                pass
+            try:
+                self.rpc.close()
             except Exception:
                 pass
             save_settings(self.settings)
@@ -1822,6 +1844,9 @@ SETTINGS_FORM = [
          "notification: it may be in the lobby, off its spot or stuck behind a pop-up."),
     ]),
     ("Daily summary and Discord", [
+        ("discord_rpc", "Show FAAR Manager on my Discord profile", bool,
+         "Discord shows 'Playing FAAR Manager' with how many accounts are running and how long automation has "
+         "been on. Needs the Discord app open on this PC. Account names are never shown."),
         ("share_catches", "Share my rare catches in the FAAR Discord", bool,
          "Posts your God, Omniscient, Apex and Transcendent catches (account name, character and a screenshot "
          "of the reveal) to the FAAR community server. Nothing else is sent, never logins."),

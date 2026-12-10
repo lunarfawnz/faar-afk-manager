@@ -197,6 +197,7 @@ DEFAULT_SETTINGS = {
     "notify_rare_god": True,
     "notify_rare_omniscient": True,
     "notify_rare_apex": True,
+    "discord_rpc": True,
     "clip_key": "",
     "clip_delay_s": 2,
     "clip_god": True,
