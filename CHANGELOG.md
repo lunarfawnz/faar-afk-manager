@@ -2,6 +2,7 @@
 
 ## Next
 
+- Fixed: on a smaller app window, the account switches (Anti-AFK, Auto ability, Rejoin, Tile...) were cut off at the edge. They now wrap onto a second row (or more) when there isn't room, so every switch can be reached.
 - New: each account can have its own FPS cap (⋯ → Account settings → "Cap this window's FPS at"), like 60 on your main and 15 on the alts to save CPU. The app writes it into Roblox's settings right before that account starts or rejoins. If the previous window had a different cap and is still opening, the app waits for it first so each window gets its own. Accounts without their own cap use the one in Settings > General. Key presses are held long enough for each window's own FPS.
 - New: "Save catch frames" button on the Catches page. It puts the frames the app saved from catches it couldn't name (plus the end of the activity log and the app version) into one zip in your Downloads folder and opens the folder, so it's easy to send.
 - New: clip hotkey (Settings > Clipping). If you use clipping software (Medal, ShadowPlay, AMD ReLive, OBS replay buffer, Game Bar...), enter its "save clip" hotkey, like alt+f10. The app presses it a couple of seconds after a God, Omniscient, Apex or Transcendent catch is reported. Set the clip length in your software to about 2 minutes so the whole cutscene fits.

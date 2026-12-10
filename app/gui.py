@@ -1050,16 +1050,19 @@ class AccountCard(ctk.CTkFrame):
         self.status = ctk.CTkLabel(top, text="", font=F(12, "bold"))
         self.status.pack(side="left", padx=14)
 
-        feats = ctk.CTkFrame(self, fg_color="transparent")
-        feats.grid(row=1, column=1, sticky="w", pady=(4, 14))
-        self.switches = {}
+        # The switches wrap onto more rows when the window is narrow, instead of being cut off at the edge
+        feats = self.feats = ctk.CTkFrame(self, fg_color="transparent", height=28)
+        feats.grid(row=1, column=1, sticky="ew", pady=(4, 14))
+        self.switches, self._sw, self._flow_w = {}, [], None
         for key, label in FEATURE_LABELS:
             v = tk.BooleanVar(value=bool(acc.features.get(key)))
             sw = ctk.CTkSwitch(feats, text=label, variable=v, font=F(12), text_color=TEXT,
                                progress_color=ACCENT, button_color="#ffffff", width=40,
                                command=lambda k=key, v=v: self._toggle(k, v))
-            sw.pack(side="left", padx=(0, 12))
+            self._sw.append(sw)
             self.switches[key] = v
+        feats.bind("<Configure>", lambda e: self._flow(e.width))
+        self.after(60, self._reflow)   # again once the switches know their real size
 
         act = ctk.CTkFrame(self, fg_color="transparent")
         act.grid(row=0, column=2, rowspan=2, padx=16)
@@ -1070,6 +1073,30 @@ class AccountCard(ctk.CTkFrame):
                       hover_color=CARD_HI, text_color=MUTED, font=F(16),
                       command=self._menu).pack(side="left", padx=3)
         self.refresh()
+
+    def _reflow(self):
+        try:
+            self._flow_w = None
+            self._flow(self.feats.winfo_width())
+        except tk.TclError:   # the card was closed meanwhile
+            pass
+
+    def _flow(self, width):
+        """Lays the switches out left to right, starting a new row when the next one wouldn't fit."""
+        if width <= 1 or width == self._flow_w:
+            return
+        self._flow_w = width
+        gap, x, y, row_h = 12, 0, 0, 0
+        for sw in self._sw:
+            w, h = sw.winfo_reqwidth(), sw.winfo_reqheight()
+            if x and x + w > width:
+                x, y = 0, y + row_h + 4
+            sw.place(x=x, y=y)
+            x += w + gap
+            row_h = max(row_h, h)
+        # place() doesn't size the frame, so give it the height of the rows (in CTk's unscaled units)
+        scale = max(0.5, float(getattr(self, "_get_widget_scaling", lambda: 1.0)()))
+        self.feats.configure(height=max(1, int((y + row_h) / scale)))
 
     def _load_avatar(self):
         try:
