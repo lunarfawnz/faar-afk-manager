@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## v1.6.0
 
 - New: Mute switch on each account. It mutes that Roblox window the same way the volume mixer does, so only your main makes sound. Turn it off to get the sound back, and closing the app unmutes the windows it muted. (It uses the pycaw package: the exe has it built in, and run.bat installs it by itself.)
 - New: choose which tiers press the clip hotkey (Settings > Clipping), like Apex and Transcendent only.
