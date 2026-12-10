@@ -1,11 +1,8 @@
 # Changelog
 
-## Next
-
-- New: Discord status. Your Discord profile shows "Playing FAAR Manager" with how many accounts are running and how long automation has been on (Settings > Daily summary and Discord, on by default). Needs the Discord app open on the same PC. Account names are never shown.
-
 ## v1.6.0
 
+- New: Discord status. Your Discord profile shows "Playing FAAR Manager" with how many accounts are running and how long automation has been on (Settings > Daily summary and Discord, on by default). Needs the Discord app open on the same PC. Account names are never shown.
 - New: tabs on the Catches page: All, then one per tier you've caught (God, Omniscient, Apex, Transcendent...), each with its count. A tier's tab appears with its first catch.
 - New: when a catch cutscene starts and a clip hotkey is set, the app brings that account's window to the front and keeps it there until the clip is taken (other accounts' clicks wait a moment). Some clipping software, like Medal, only records and clips the focused game.
 - New: Mute switch on each account. It mutes that Roblox window the same way the volume mixer does, so only your main makes sound. Turn it off to get the sound back, and closing the app unmutes the windows it muted. (It uses the pycaw package: the exe has it built in, and run.bat installs it by itself.)
