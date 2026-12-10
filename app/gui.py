@@ -214,7 +214,7 @@ class App(ctk.CTk):
             self.ui(lambda: self._show_update_button(info["version"]))
 
     def _show_update_button(self, version):
-        self.update_btn.configure(text=f"\u2b06  Update to v{version}")
+        self.update_btn.configure(text=f"\u2191  Update to v{version}")
         self.update_btn.grid()
 
     def _do_update(self):
@@ -246,7 +246,7 @@ class App(ctk.CTk):
             why = str(e)
             self.log(f"Update failed: {why}", level="error")
             self.ui(lambda: (messagebox.showerror("Update failed", why),
-                             self.update_btn.configure(text="\u2b06  Try update again", state="normal")))
+                             self.update_btn.configure(text="\u2191  Try update again", state="normal")))
 
     def _update_done_exe(self):
         messagebox.showinfo("Updating", "Downloaded. The app will now close and reopen on the new version.")
