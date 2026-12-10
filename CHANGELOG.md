@@ -2,6 +2,7 @@
 
 ## Next
 
+- Fixed: updating the exe could fail with "Permission denied" when FAAR Manager.exe sits on the Desktop or in OneDrive (Windows' ransomware protection or OneDrive syncing blocks the download there), and could also fail for folder names in other languages (like "Рабочий стол"). Updates now download into the app's own data folder first. If Windows still won't let the new exe in, the old one starts again and the folder with the new exe opens, so it can be copied over by hand.
 - Fixed: with Mute on for an alt, other Roblox windows could start muted too (Windows remembers mute for the whole Roblox program). Each window's sound is now set once the app knows which account it is: Mute accounts are muted, the rest are unmuted. A mute you set yourself in the volume mixer afterwards is left alone.
 - Fixed: the arrow on the "Update to v…" button showed as an empty box.
 

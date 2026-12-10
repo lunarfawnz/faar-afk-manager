@@ -88,26 +88,38 @@ def update_exe(info, progress=None):
         raise RuntimeError("That release has no .exe attached.")
     exe = os.path.abspath(sys.executable)
     folder = os.path.dirname(exe)
-    new_exe = os.path.join(folder, "FAAR Manager.new.exe")
+    # Downloaded into the app's own data folder, not next to the exe: the exe is often on a Desktop or in
+    # OneDrive, where Windows' ransomware protection, OneDrive syncing or a leftover file can block writing.
+    stage = os.path.join(storage.DATA_DIR, "update")
+    os.makedirs(stage, exist_ok=True)
+    new_exe = os.path.join(stage, "FAAR Manager.new.exe")
+    try:
+        os.remove(new_exe)
+    except OSError:
+        pass
     size = _download(url, new_exe, progress)
     if size < 1_000_000:
         os.remove(new_exe)
         raise RuntimeError("The download looks incomplete. Try again.")
-    bat = os.path.join(folder, "_faar_update.bat")
+    old_exe = os.path.join(folder, "FAAR Manager.old.exe")
+    bat = os.path.join(stage, "_faar_update.bat")
+    name = os.path.basename(exe)
+    # chcp 65001 + UTF-8: folder names in any language (like "Рабочий стол") survive. If Windows won't let the
+    # new exe in, the old one starts again and the folder with the new one opens, so it can be copied by hand.
     script = (
         "@echo off\r\n"
+        "chcp 65001 >nul\r\n"
         "setlocal\r\n"
-        ':wait\r\n'
-        'tasklist /fi "imagename eq %s" | find /i "%s" >nul && (timeout /t 1 >nul & goto wait)\r\n'
-        'move /y "%s" "%s" >nul\r\n'
-        'move /y "%s" "%s" >nul\r\n'
-        'start "" "%s"\r\n'
-        'del "%%~f0"\r\n'
-    ) % (os.path.basename(exe), os.path.basename(exe),
-         exe, os.path.join(folder, "FAAR Manager.old.exe"),
-         new_exe, exe,
-         exe)
-    with open(bat, "w") as f:
+        ":wait\r\n"
+        f'tasklist /fi "imagename eq {name}" | find /i "{name}" >nul && (timeout /t 1 >nul & goto wait)\r\n'
+        f'move /y "{exe}" "{old_exe}" >nul\r\n'
+        f'move /y "{new_exe}" "{exe}" >nul\r\n'
+        f'if not exist "{exe}" move /y "{old_exe}" "{exe}" >nul\r\n'
+        f'if exist "{new_exe}" start "" explorer /select,"{new_exe}"\r\n'
+        f'start "" "{exe}"\r\n'
+        'del "%~f0"\r\n'
+    )
+    with open(bat, "w", encoding="utf-8") as f:
         f.write(script)
     subprocess.Popen(["cmd", "/c", bat], creationflags=0x08000000, env=_clean_env())
     return True
