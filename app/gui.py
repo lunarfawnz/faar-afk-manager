@@ -66,7 +66,7 @@ def smooth_wheel():
     def wheel(self, event):
         try:
             if not self.check_if_master_is_canvas(event.widget):
-                return   # the wheel is over some other page's list
+                return
         except Exception:
             pass
         pend = getattr(self, "_faar_wheel", None)
@@ -129,7 +129,7 @@ class App(ctk.CTk):
         self.accounts = load_accounts()
         self._ui_q = queue.Queue()
         self._launch_lock = threading.Lock()
-        self._fps_pending, self._fps_cap_now = None, 0   # the last launch and the FPS cap it was given
+        self._fps_pending, self._fps_cap_now = None, 0
         self.launching = {}
         self._arrange_guard = threading.Lock()
         self._arrange_due = 0.0
@@ -272,7 +272,7 @@ class App(ctk.CTk):
         if n and not quiet:
             self.log("Low graphics " + ("turned on" if low else "turned off") +
                      ". Restart the Roblox clients for it to take effect.")
-        if not fps:   # launches set each account's own cap right before it starts (_fps_before_launch)
+        if not fps:
             return
         try:
             msg = optimize.apply_fps_cap(self.settings.get("roblox_fps_cap", 0), self.settings)
@@ -300,7 +300,7 @@ class App(ctk.CTk):
                 acc.status = "Waiting for the last window (FPS)..."
                 time.sleep(0.3)
             if p.got:
-                time.sleep(2)   # a moment for it to finish reading its settings
+                time.sleep(2)
         try:
             msg = optimize.apply_fps_cap(cap, self.settings)
             if msg:
@@ -426,7 +426,7 @@ class App(ctk.CTk):
         self._opt_count = getattr(self, "_opt_count", 0) + 1
         if self._opt_count % 30 == 1:
             self._optimize_tick()
-        if self._opt_count % 5 == 2:   # a muted window gets caught within a few seconds of making sound
+        if self._opt_count % 5 == 2:
             try:
                 self.apply_mute()
             except Exception:
@@ -469,7 +469,6 @@ class App(ctk.CTk):
         s = self.settings
         who = f"**{acc.username}**: " if acc is not None else ""
         log = lambda m, lvl="warn": self.log(m, level=lvl)
-        # The shared FAAR server feed: rare catches (and Draculas if switched on), from everyone's app
         if acc is not None and s.get("share_catches", True) and kind not in SHARED_MUTED and (
                 kind.startswith("rare_") or (kind == "dracula" and s.get("share_draculas", False))):
             if community.relay():
@@ -479,7 +478,6 @@ class App(ctk.CTk):
                                      odds if m else body, jpeg, log=log)
             elif community.webhook():
                 discord_feed.send(community.webhook(), title, who + body, kind, jpeg, log=log)
-        # Your own extra webhook, if you set one
         url = s.get("discord_webhook", "")
         if not url:
             return
@@ -494,7 +492,7 @@ class App(ctk.CTk):
     def summary_text(self, date=None):
         names = {str(a.user_id): a.username for a in self.accounts}
         lines = stats.summary_lines(self.engine.daily, names, date)
-        if date is None:   # cash per hour over the last 24 h, for today's summary
+        if date is None:
             rates = []
             for a in self.accounts:
                 r = stats.per_hour(self.engine.cash.points(a.user_id, 24))
@@ -600,7 +598,7 @@ class App(ctk.CTk):
         for key, raw in list(changes.items())[:200]:
             typ = types.get(key)
             if typ is None:
-                continue   # unknown or not allowed from the phone
+                continue
             try:
                 if typ is bool:
                     val = bool(raw)
@@ -773,7 +771,7 @@ class App(ctk.CTk):
             page.grid(row=0, column=0, sticky="nsew")
             self.pages[key] = page
             if self._current != key:
-                page.grid_remove()   # only the page on screen stays mapped, so resizing redraws one page, not all
+                page.grid_remove()
         return self.pages[key]
 
     def _prebuild_pages(self):
@@ -930,9 +928,6 @@ class App(ctk.CTk):
             if win.IS_WIN:
                 import ctypes
                 if not getattr(sys, "frozen", False):
-                    # Only when run from source: otherwise Windows groups the window under python.exe. The exe
-                    # must NOT set its own ID, or a pinned taskbar shortcut and the open window show up as two
-                    # different apps.
                     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FAAR.Manager")
                 self.iconbitmap(ico)
                 self.after(250, lambda: self.iconbitmap(ico))
@@ -1021,7 +1016,7 @@ class App(ctk.CTk):
                 self.engine.user_closing = True
                 self.engine.stop()
         finally:
-            try:   # sound back on for the windows this app muted, as they stay open
+            try:
                 self.apply_mute(closing=True)
             except Exception:
                 pass
@@ -1111,7 +1106,6 @@ class AccountCard(ctk.CTkFrame):
         self.eta.pack(side="left")
         self._eta_at = 0.0
 
-        # The switches wrap onto more rows when the window is narrow, instead of being cut off at the edge
         feats = self.feats = ctk.CTkFrame(self, fg_color="transparent", height=28)
         feats.grid(row=1, column=1, sticky="ew", pady=(4, 14))
         self.switches, self._sw, self._flow_w = {}, [], None
@@ -1123,7 +1117,7 @@ class AccountCard(ctk.CTkFrame):
             self._sw.append(sw)
             self.switches[key] = v
         feats.bind("<Configure>", lambda e: self._flow(e.width))
-        self.after(60, self._reflow)   # again once the switches know their real size
+        self.after(60, self._reflow)
 
         act = ctk.CTkFrame(self, fg_color="transparent")
         act.grid(row=0, column=2, rowspan=2, padx=16)
@@ -1139,7 +1133,7 @@ class AccountCard(ctk.CTkFrame):
         try:
             self._flow_w = None
             self._flow(self.feats.winfo_width())
-        except tk.TclError:   # the card was closed meanwhile
+        except tk.TclError:
             pass
 
     def _flow(self, width):
@@ -1155,7 +1149,6 @@ class AccountCard(ctk.CTkFrame):
             sw.place(x=x, y=y)
             x += w + gap
             row_h = max(row_h, h)
-        # place() doesn't size the frame, so give it the height of the rows (in CTk's unscaled units)
         scale = max(0.5, float(getattr(self, "_get_widget_scaling", lambda: 1.0)()))
         self.feats.configure(height=max(1, int((y + row_h) / scale)))
 
@@ -1249,7 +1242,7 @@ class AccountCard(ctk.CTkFrame):
             self.page.rebuild()
 
 
-SHARED_MUTED = {"rare_god"}  # too common to post in the shared FAAR channel
+SHARED_MUTED = {"rare_god"}
 TIER_COLORS = {"God": "#d633ff", "Omniscient": "#e0262b", "Apex": "#00ceec", "Transcendent": "#ee7503",
                "Paradox": "#e9c167"}
 
@@ -1384,7 +1377,6 @@ class CatchesPage(ctk.CTkFrame):
         self.stats_box = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14, border_width=1, border_color=BORDER)
         self.stats_box.grid(row=2, column=0, sticky="ew", padx=26, pady=(0, 8))
         self._stats_key = None
-        # Tabs: all catches, or one tier at a time
         self._tab = "All"
         self.tabs = ctk.CTkSegmentedButton(self, values=["All"], command=self._pick_tab, font=F(13),
                                            selected_color=ACCENT, selected_hover_color=ACCENT_HI,
@@ -1556,7 +1548,7 @@ class CatchesPage(ctk.CTkFrame):
         self.app.log(f"Saved the catch frames to {path}")
         try:
             import subprocess
-            subprocess.Popen(["explorer", "/select,", path])   # opens the folder with the zip selected
+            subprocess.Popen(["explorer", "/select,", path])
         except Exception:
             messagebox.showinfo("Saved", f"Saved to:\n{path}")
 
@@ -1932,7 +1924,7 @@ class AutomationPage(ctk.CTkFrame):
                     v = tk.BooleanVar(value=bool(val))
                     ctk.CTkSwitch(card, text="", variable=v, progress_color=ACCENT, width=44).grid(
                         row=r, column=1, sticky="e", padx=16, pady=(6, 0))
-                elif key == "clip_key":   # click Record, then press the keys
+                elif key == "clip_key":
                     v = tk.StringVar(value=str(val))
                     box = ctk.CTkFrame(card, fg_color="transparent")
                     box.grid(row=r, column=1, sticky="e", padx=16, pady=(6, 0))
@@ -1973,7 +1965,7 @@ class AutomationPage(ctk.CTkFrame):
         held, done = set(), {"v": False}
         self._recording = True
         button.configure(text="Press keys…")
-        button.focus_set()   # so the keys don't get typed into a box
+        button.focus_set()
 
         def finish(combo=None):
             if done["v"]:
@@ -2006,7 +1998,7 @@ class AutomationPage(ctk.CTkFrame):
             name = key_name(ev)
             if name in HOTKEY_MODS:
                 held.discard(name)
-            elif name and not done["v"]:   # Print Screen only sends a key-up on Windows
+            elif name and not done["v"]:
                 finish(make_combo(held, name))
             return "break"
 
@@ -2193,7 +2185,6 @@ def settings_problems(settings):
     return errors
 
 
-# Not shown on the phone: monitors only make sense at the PC, and the webhook link is kept off the network
 PHONE_HIDDEN = {"discord_webhook"}
 
 
@@ -2213,7 +2204,7 @@ def test_detection(app, acc):
     if img is None:
         messagebox.showerror("Capture failed", "Couldn't read that window.")
         return
-    try:   # the full-size picture, so a wrong reading can be looked at closely (game screen only, no logins)
+    try:
         folder = os.path.join(DATA_DIR, "test_detection")
         os.makedirs(folder, exist_ok=True)
         cv2.imwrite(os.path.join(folder, re.sub(r"[^\w.-]", "_", acc.username) + ".png"), img)
@@ -2531,7 +2522,7 @@ class HelpPage(ctk.CTkFrame):
         box.grid(row=2, column=0, sticky="nsew", padx=28, pady=(0, 24))
         box.tag_config("title", foreground=TEXT, spacing1=14, spacing3=6)
         box.tag_config("para", lmargin1=8, lmargin2=26, spacing3=6)
-        try:   # fonts can't go through CTkTextbox.tag_config, so set them on the inner text widget
+        try:
             box._textbox.tag_configure("title", font=("Segoe UI", 15, "bold"))
         except Exception:
             pass
@@ -2586,7 +2577,7 @@ class LogPage(ctk.CTkFrame):
 def main():
     smooth_wheel()
     app = App()
-    try:   # the exe shows a splash picture while it unpacks; close it now the window is up
+    try:
         import pyi_splash
         pyi_splash.close()
     except Exception:

@@ -98,7 +98,7 @@ class AccState:
     rare_odds: list = field(default_factory=list)
     rare_ann: list = field(default_factory=list)
     rare_big: list = field(default_factory=list)
-    stuck_warned: bool = False   # name readings from the big "You Have Caught ..." text
+    stuck_warned: bool = False
     rare_dbg: list = field(default_factory=list)
     rare_dbg_t: float = 0.0
     rare_shot: object = None
@@ -162,8 +162,8 @@ class Engine:
         self.catches = stats.Catches()
         self.cash = stats.Cash()
         self.paused_accounts = set()
-        self.started_at = 0.0   # when automation was last started (for Discord's "elapsed" time)
-        self.clip_hold = None   # (user_id, until): that window keeps the focus for a clip; others' clicks wait
+        self.started_at = 0.0
+        self.clip_hold = None
         self.feed = lambda kind, title, body, acc=None, jpeg=None: None
         self.rejoin_times = {}
         self.selene_queue = []
@@ -766,11 +766,8 @@ class Engine:
                     st.rare_reads.append(name)
                     st.rare_tiers.append(got)
                     st.rare_first = st.rare_first or now
-                    st.rare_shot = img  # the reveal with the name on it
-            # Backup for every tier: the big "<player> Has just Caught <name> With a 1/<odds> Chance!" text.
-            # God catches only show this; the others normally show the box too, which reads more reliably.
+                    st.rare_shot = img
             for who, name, odds in rare.announcement_texts(img):
-                # The announcement may use the Roblox display name instead of the username
                 if name and (rare.same_player(who, acc.username)
                              or rare.same_player(who, getattr(acc, "display_name", "") or "")):
                     st.rare_ann.append(name)
@@ -779,9 +776,7 @@ class Engine:
                         st.rare_shot = img
                     if odds:
                         st.rare_odds.append(odds)
-            # The big "You Have Caught [Tier] Name With a 1/N Chance!" text: God's only name source, and the
-            # place every tier shows its odds
-            for name, odds, *low in ([] if rare.cutscene(img) else rare.big_texts(img)):   # not during the cutscene
+            for name, odds, *low in ([] if rare.cutscene(img) else rare.big_texts(img)):
                 if low:
                     st.rare_lower.append(low[0])
                     continue
@@ -793,12 +788,11 @@ class Engine:
                             st.rare_shot = img
                 if odds:
                     st.rare_odds.append(odds)
-            # A lower tier's catch whose cutscene looked like a rare one (Celestial looks like Apex): drop it
             if len(st.rare_lower) >= rare.LOWER_VOTES and len(st.rare_lower) > len(st.rare_tiers):
                 low = max(set(st.rare_lower), key=st.rare_lower.count)
                 self.log(f"The catch message says {rare.LOWER[low]}, not {rare.TIERS[kind]}, so it isn't "
                          "reported.", acc)
-                if st.rare_dbg:   # kept so the look of the two cutscenes can be told apart later
+                if st.rare_dbg:
                     stats.save_debug_frames(f"{int(now)}_{acc.username}_{kind}_was_{low}", st.rare_dbg)
                 st.rare_pending, st.rare_reads, st.rare_tiers, st.rare_odds, st.rare_lower = None, [], [], [], []
                 st.rare_ann, st.rare_big, st.rare_first, st.rare_shot = [], [], 0.0, None
@@ -810,7 +804,7 @@ class Engine:
                 st.rare_dbg_t = now
                 st.rare_dbg.append(_jpeg(img, 1280))
             if st.rare_reads or st.rare_ann or st.rare_first:
-                st.next_rare = now + 0.4  # the name is on screen: read it a few more times while it's there
+                st.next_rare = now + 0.4
             elif kind != "transcendent" and rare.cutscene(img) == "transcendent":
                 st.rare_upgrade += 1
                 if st.rare_upgrade >= rare.VOTES["transcendent"]:
@@ -818,7 +812,6 @@ class Engine:
                     self.log("It's a Transcendent cutscene, not " + rare.TIERS[kind] + ".", acc)
             named = len(st.rare_reads) + len(st.rare_ann) >= 3 or bool(
                 rare.match_known(st.rare_big, kind))
-            # Once the name is in, wait (up to BIG_WAIT) for the big text with the "1/N Chance" odds as well
             if (st.rare_first and now - st.rare_first >= rare.READ_FOR and named
                     and (st.rare_odds or now - st.rare_first >= rare.BIG_WAIT)) \
                     or now - t0 > rare.NAME_WAIT:
@@ -826,7 +819,6 @@ class Engine:
             return
         if now < st.rare_cool:
             return
-        # Not while Roblox is opening or rejoining: its loading screens aren't the game
         if st.hold or now - st.born < 45 or str(acc.status).startswith(("Loading", "Rejoin", "Launching")):
             st.rare_hits = []
             return
@@ -844,14 +836,12 @@ class Engine:
             self._clip_focus(acc, s, kind)
 
     def _rare_done(self, acc, st, s, kind):
-        if st.rare_tiers:  # the "You have caught [Tier]" message has the final word on the tier
+        if st.rare_tiers:
             read = max(set(st.rare_tiers), key=st.rare_tiers.count)
             if read != kind:
                 self.log(f"The catch message says {rare.TIERS[read]}, so it's counted as that.", acc)
                 kind = read
-        name = rare.best_name(st.rare_reads) or rare.best_name(st.rare_ann, bang=False)  # the box reads better
-        # Snap what was read to the game's real character names (fixes "Cinderial", "Remi" and the like). The
-        # big text's readings only count through this list: they're too rough to use as they are.
+        name = rare.best_name(st.rare_reads) or rare.best_name(st.rare_ann, bang=False)
         hit = (rare.match_known(st.rare_reads + st.rare_ann, kind, strict=bool(st.rare_tiers))
                or rare.match_known(st.rare_big, kind, strict=bool(st.rare_tiers)))
         if hit:
@@ -861,9 +851,6 @@ class Engine:
                 kind = ktier
             name = known
         tier = rare.TIERS[kind]
-        # Every real rare catch shows text: the "You have caught [Tier]" box (Omniscient to Transcendent) or the big
-        # "You Have Caught ... With a 1/N Chance" text (all of them). A cutscene look with none of that text is a
-        # dark-blue or red scene, not a catch (a menu over Hell's Gates, a night plot, a lower tier...).
         confirmed = bool(st.rare_tiers or name or st.rare_odds or st.rare_big or st.rare_ann or st.rare_reads)
         if not confirmed and builtin.ocr_ready():
             self.log(f"Something that looked like the {tier} cutscene played, but no catch message came, so it "
@@ -903,7 +890,7 @@ class Engine:
         self.feed(f"rare_{kind}", f"{tier} catch!", body, acc, jpeg)
         self._clip(acc, s, kind)
 
-    CLIP_HOLD_MAX = 200.0   # longest a window keeps the focus for a clip (Transcendent's cutscene is about a minute)
+    CLIP_HOLD_MAX = 200.0
 
     def _clip_focus(self, acc, s, kind):
         """Brings the catching window to the front as soon as its cutscene starts, and keeps it there until the clip
@@ -914,7 +901,7 @@ class Engine:
 
         def go():
             need_idle = float(s.get("wait_for_idle_s", 1.5) or 0)
-            end = time.time() + 8   # don't yank the focus while you're typing, but don't miss the cutscene either
+            end = time.time() + 8
             while need_idle > 0 and win.idle_seconds() < need_idle and time.time() < end:
                 time.sleep(0.2)
             got = self.input_lock.acquire(timeout_s=20)
@@ -956,10 +943,9 @@ class Engine:
 
         def go():
             time.sleep(delay)
-            # Not in the middle of the app's own clicks and key presses: a held Alt or Ctrl would change them
             got = self.input_lock.acquire(timeout_s=30)
             try:
-                win.focus(acc.hwnd)   # the game must be in front when the hotkey goes (Medal clips the focused game)
+                win.focus(acc.hwnd)
                 time.sleep(0.2)
                 win.press_combo(key)
                 self.log(f"Pressed the clip hotkey ({key}).", acc)
@@ -968,7 +954,7 @@ class Engine:
             finally:
                 if got:
                     self.input_lock.release()
-                time.sleep(1.0)   # let the software take the clip before other windows get the focus again
+                time.sleep(1.0)
                 self._clip_release(acc)
         threading.Thread(target=go, daemon=True).start()
 
@@ -1054,7 +1040,7 @@ class Engine:
 
         held_now, _ = hallows.held_slot(img, slots)
         if st.blind_held and held_now is not None:
-            st.blind_held = 0  # the hotbar is readable again: the normal checks take over
+            st.blind_held = 0
         if st.blind_held and not st.event_on and time.time() - st.last_press >= PRESS_SETTLE:
             return self._blind_put_away(acc, st, "the event is over")
         if st.event_on and not st.done and not st.ending and time.time() - st.last_press < PRESS_SETTLE:
@@ -1076,9 +1062,6 @@ class Engine:
                         st.ev_log.append((cur, "couldn't hold"))
                         st.cur_slot = 0
                         return []
-                    # The highlight can't be seen (small window, or the fishing bar is over the hotbar). Nothing is
-                    # pressed blind; the slot's mutation tag is still watched, and pressing resumes once the
-                    # hotbar is readable again.
                     if not st.unread_since:
                         st.unread_since = time.time()
                         self.log(f"Can't see which slot is held right now, so slot {cur} isn't pressed again. "
@@ -1106,7 +1089,6 @@ class Engine:
                 if not name:
                     st.clean_reads += 1
                 if name:
-                    # Two reads in a row that show a tag; keep the best name either read gave
                     st.mut_votes += 1
                     st.mut_name = _better_name(st.mut_name, name, word)
                 else:
@@ -1128,10 +1110,8 @@ class Engine:
             held_now, scores = hallows.held_slot(img, slots)
         else:
             _, scores = hallows.held_slot(img, slots)
-        # Pressing a slot that only LOOKS held takes the character out, so be sure first: a clear highlight on
-        # the same slot in at least 4 checks over 6+ seconds, with every slot of the hotbar visible.
         lay = hallows.hotbar_layout(img)
-        need = 0.6 if hallows.hud_scale(img) >= 0.6 else 0.45   # small windows draw a thinner highlight
+        need = 0.6 if hallows.hud_scale(img) >= 0.6 else 0.45
         clear = (scores.get(held_now, 0.0) >= need and lay is not None and lay[1] >= max(slots or [0]))
         if held_now in slots and clear and now >= st.stray_block.get(held_now, 0):
             n, first = st.stray.get(held_now, (0, now))
@@ -1387,8 +1367,6 @@ class Engine:
                             self.press_times = (self.press_times + [time.time() - t_press])[-10:]
                         if res != "ok" and job[4]:
                             st.hold_fail[job[3]] = st.hold_fail.get(job[3], 0) + 1
-                        # Remember a hold we pressed but couldn't confirm, so it can be undone later even if
-                        # the hotbar never becomes readable
                         if job[4]:
                             st.blind_held = job[3] if res in ("ok", "unreadable") else st.blind_held
                         elif res == "ok":
@@ -1435,7 +1413,7 @@ class Engine:
                 except Exception:
                     pass
                 held = self.clip_hold and self.clip_hold[0] == acc.user_id and time.time() < self.clip_hold[1]
-                if prev_fg and prev_fg != acc.hwnd and not held:   # a clip needs this window to stay in front
+                if prev_fg and prev_fg != acc.hwnd and not held:
                     win.restore_focus(prev_fg)
 
 
@@ -1679,7 +1657,7 @@ def _buy_everything(ctx, shop="selene"):
                 if item in ("unknown", "other"):
                     rect = items.card_rect(img, x, y, sc)
                     if rect is None or rect[1] < top + 4 * sc:
-                        continue  # the card is half hidden under the top of the list; look again after scrolling
+                        continue
                 if _ends_list(shop, item, buttons, ids, x, y, sc):
                     bottom_done = True
                 if not items.wanted(s, shop, item):
@@ -1751,7 +1729,6 @@ def _buy_everything(ctx, shop="selene"):
 def _shop_items(ctx, img, buttons, shop, first_view):
     ids = items.identify(img, buttons, shop)
     names = [n for n, r, f in ids]
-    # Anything the icon didn't match gets a second chance from its title
     for i, (n, rect, f) in enumerate(ids):
         if n in ("unknown", "other") and rect is not None:
             key, title = items.title_guess(img, rect, buttons[i][4], shop)
@@ -1800,7 +1777,6 @@ def _buy_item(ctx, kind, x, y, clickx, sc, left, strict=False):
             if status == "out" or not left:
                 return bought
         return bought
-    # Stock couldn't be read. Fertilizers get only a few careful clicks, since their card has no stock count.
     bought = 0
     for _ in range(3 if strict else CLICK_CAP):
         ctx.click(clickx, y)
@@ -2059,7 +2035,6 @@ def frame_signature(img):
 
 
 def frames_same(a, b):
-    # A frozen window gives the exact same picture; anything moving anywhere (water, the rod, a timer) differs
     return a.shape == b.shape and int(np.abs(a - b).max()) <= 3
 
 

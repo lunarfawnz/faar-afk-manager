@@ -5,22 +5,14 @@ import numpy as np
 
 from . import builtin
 
-# The three catch cutscenes, recognised by how the whole screen looks while the game's HUD is hidden:
-#   omniscient: "IT KNOWS / NEVER SIN AGAIN", a red figure on dark red, then a white island under a red sky
-#   apex:       a deep-blue starfield ("APEX", depth counter, kanji), then a pale-blue island
-#   god:        "ARE YOU A GOD?", a pink figure on dark purple
-#   transcendent: about a minute of near-black screens with a faint dark-red glow (hell names, kanji,
-#                 white shapes, a red seal, "TRANSCENDENT"), then a pale island under a dark red sky
-TIERS = {"god": "God", "omniscient": "Omniscient", "apex": "Apex", "transcendent": "Transcendent"}  # rarity order
-# Tiers below the rare ones whose cutscenes can look like a rare one (Celestial's dark-blue starfield passes for
-# Apex). A catch message naming one of these cancels the notification.
+TIERS = {"god": "God", "omniscient": "Omniscient", "apex": "Apex", "transcendent": "Transcendent"}
 LOWER = {"celestial": "Celestial"}
-LOWER_VOTES = 2   # readings of a lower tier needed to cancel, so one misread can't drop a real catch
-VOTES = {"transcendent": 4}  # it has short red flashes that look like Omniscient, so it needs a longer look
+LOWER_VOTES = 2
+VOTES = {"transcendent": 4}
 VOTES_DEFAULT = 2
 VOTE_WINDOW = 15.0
 NAME_WAIT = 100.0
-READ_FOR = 5.0  # keep reading this long after the name first shows up
+READ_FOR = 5.0
 COOLDOWN = 40.0
 
 
@@ -33,8 +25,7 @@ def _stats(img):
     return {
         "red": float((((hh <= 8) | (hh >= 172)) & (s > 150) & (v > 60)).mean()),
         "mag": float(((hh >= 140) & (hh <= 165) & (s > 120) & (v > 80)).mean()),
-        "navy": float(((hh >= 95) & (hh <= 125) & (s > 150) & (v >= 20) & (v < 70)).mean()),  # v>=20: not the
-        # near-black blue of Roblox's loading screen
+        "navy": float(((hh >= 95) & (hh <= 125) & (s > 150) & (v >= 20) & (v < 70)).mean()),
         "dark": float((v < 40).mean()),
         "dred": float((((hh <= 8) | (hh >= 170)) & (s > 120) & (v >= 12) & (v < 60)).mean()),
         "white": float(((s < 30) & (v > 200)).mean()),
@@ -55,7 +46,7 @@ def cutscene(img):
     if img is None:
         return None
     st = _stats(img)
-    if st["green"] > 0.01:  # the game's green buttons are hidden during a cutscene
+    if st["green"] > 0.01:
         return None
     if st["navy"] >= 0.5:
         kind = "apex"
@@ -89,14 +80,14 @@ def _top_buttons(img):
 
 CAUGHT_RE = re.compile(r"caught\W*\[?\s*([A-Za-z]{2,14})\s*[\]\)|}]?\s*(.{1,80})")
 JOINERS = ("of", "the", "and", "de", "no")
-BANG = "lI1i|!"  # how the "!" after the name tends to come out
+BANG = "lI1i|!"
 
 
 def clean_name(raw):
     """Keeps the character name: the last run of Capitalised words (small joining words like 'of' allowed).
     The name is the last thing before the "!", and stray marks from the background come before it."""
     parts = re.split(r"[!}\])|]", raw)
-    raw, ended = parts[0], len(parts) > 1   # ended: the "!" after the name was seen as a mark, not a letter
+    raw, ended = parts[0], len(parts) > 1
     words = re.findall(r"[A-Za-z']+", raw)
     runs, cur = [], []
     for wd in words:
@@ -166,7 +157,7 @@ def tier_of(read):
 def lower_tier_of(read):
     """Which lower (not notified) tier the [Tier] text names, or None."""
     if len(re.sub(r"[^a-z]", "", (read or "").lower())) < 5 or tier_of(read):
-        return None   # a short scrap like "Ce" could be anything
+        return None
     for kind in LOWER:
         if tier_matches(read, kind, LOWER):
             return kind
@@ -203,13 +194,10 @@ def best_name(reads, bang=True):
                                          late.count(n)))
     if bang and len(final) > 3 and final[-1] in BANG and (not ended or final[:-1] in
                                                          {n.rstrip("!") for n in names}):
-        final = final[:-1]   # the "!" read as a letter (sometimes as "l" and "!" both)
+        final = final[:-1]
     return final
 
 
-# The big server-wide announcement, e.g. "falselies Has just Caught Yaea Mikko With a 1/71,571 Chance!".
-# God catches show this instead of the "You have caught" box. It's a wide pixel font with a thick black outline
-# whose colour flashes, so the letters are found from their outlines rather than their colour.
 ANNOUNCE_RE = re.compile(r"([A-Za-z0-9_]{3,20})\W{0,3}\s*has\s*just\s*\W?\s*[a-z]?[ao]ught\W{0,2}\s*(.+?)\s+w[il1]th\b",
                          re.I)
 ODDS_RE = re.compile(r"1\s*[/l|]\s*([\d][\d,\.]{2,})")
@@ -257,13 +245,10 @@ def announcement_texts(img):
     return out
 
 
-# The big "You Have Caught [God] Riyo Reaper With a 1/77,401 Chance!" text across the middle of the screen.
-# Every rare tier shows it right after the cutscene (God catches show only this, no box). It flashes between
-# colours and sits over busy backgrounds, so it's read several ways and the name is checked against KNOWN.
 BIG_RE = re.compile(r"(?:a?u[gq]ht|cau\w*|\])\W*(?:\[?\s*[A-Za-z]{2,14}\s*[\]\)\}1l|]+)?\s*(.+?)\s+w[il1]th\b", re.I)
 BIG_ODDS_RE = re.compile(r"1\s*[/l|]\s*(\d[\d,\. ]{1,12}\d)\W{0,3}\s*[Cc]")
-BIG_ODDS2_RE = re.compile(r"(\d{1,3}(?:[,.]\s?\d{3})+)\W{0,3}\s*Ch[ae]", re.I)   # "1/" misread
-BIG_WAIT = 15.0   # after the first name reading, keep looking this long for the "1/N Chance" text
+BIG_ODDS2_RE = re.compile(r"(\d{1,3}(?:[,.]\s?\d{3})+)\W{0,3}\s*Ch[ae]", re.I)
+BIG_WAIT = 15.0
 
 
 def big_lower(flat):
@@ -286,13 +271,13 @@ def big_texts(img):
     hsv = cv2.cvtColor(big, cv2.COLOR_BGR2HSV)
     hh, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
     pics = []
-    for m in ((((hh <= 8) | (hh >= 172)) & (sat > 150) & (val > 120)),     # red letters
-              ((hh >= 40) & (hh <= 80) & (sat > 150) & (val > 120))):        # green letters
+    for m in ((((hh <= 8) | (hh >= 172)) & (sat > 150) & (val > 120)),
+              ((hh >= 40) & (hh <= 80) & (sat > 150) & (val > 120))):
         if m.mean() >= 0.01:
             m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
             pics.append(np.where(m > 0, 0, 255).astype(np.uint8))
     half = cv2.resize(big, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
-    for thr in (45, 70):   # letters found from their black outline, whatever colour they are
+    for thr in (45, 70):
         mask = _letter_fills(half, thr)
         if mask.mean() >= 0.01:
             pics.append(cv2.resize(np.where(mask, 0, 255).astype(np.uint8), None, fx=1.5, fy=1.5,
@@ -318,7 +303,6 @@ def big_texts(img):
             before = before[before.rindex("]") + 1:]
         words = [wd for wd in re.findall(r"[A-Za-z']+", before) if len(wd) >= 2 and wd.lower() not in
                  ("you", "have", "caught", "god", "omniscient", "apex", "transcendent", "celestial")][-3:]
-        # The name is the last word or two before "With"; each ending is offered, KNOWN picks the real one
         for k in range(1, len(words) + 1):
             out.append((" ".join(words[-k:]), ""))
     return out
@@ -330,9 +314,6 @@ def same_player(read, username):
     return bool(a) and (a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
 
 
-# Every rare character in the game, by tier. What the reader saw is matched against these, so a stray letter
-# (the "!" read as "l") or a name read part-way through typing out still gives the right name.
-# A new character only needs adding here; until then the reading is used as it is.
 KNOWN = {
     "god": ["Riyo Reaper", "Froza", "Inora", "Nekopura II", "Ai Hoshi", "Asani", "Emeliara", "Mokia Akashia",
             "Moon Goddess", "Ronavia", "Mast", "Yaea Mikko", "Modernya", "Angelia", "Aemira", "Rimura Tempesta",
@@ -343,8 +324,8 @@ KNOWN = {
     "transcendent": ["Furin", "Ada", "Akito Nemu", "Lina Oblivion", "Aby"],
     "paradox": ["Kurozane", "Porcelaine & Mistress", "Entity"],
 }
-MATCH_MIN = 0.75     # a reading has to be at least this close to a known name to count for it
-OTHER_TIER = 0.15    # a name from another tier than the cutscene's needs to match this much better
+MATCH_MIN = 0.75
+OTHER_TIER = 0.15
 
 
 def _flat(text):
@@ -359,14 +340,12 @@ def _closeness(read, known):
         return 0.0
     best = 0.0
     words = re.findall(r"[a-z0-9]+", known.lower())
-    # Only the first word(s) were read ("Ame" for "Ame Chan": the box wraps the rest onto the next line or
-    # hasn't typed it yet). A whole leading word counts; the tier check keeps "Ada" and "Ada Smasher" apart.
     for n in range(1, len(words)):
         if r == "".join(words[:n]):
             best = 0.8
-    for cand in {r, r[:-1] if len(r) > 3 and r[-1] in "li1" else r}:   # with and without the "!"-as-letter
+    for cand in {r, r[:-1] if len(r) > 3 and r[-1] in "li1" else r}:
         best = max(best, difflib.SequenceMatcher(None, cand, k).ratio())
-        if len(cand) >= 4 and k.startswith(cand):   # cut off while the box was still typing it out
+        if len(cand) >= 4 and k.startswith(cand):
             best = max(best, 0.6 + 0.4 * len(cand) / len(k))
     return best
 

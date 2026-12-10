@@ -120,7 +120,6 @@ def icon_kind(f):
 
 
 def is_fertilizer(f):
-    # A beige sack with a green sprout: far more sack colour than any potion's cork
     return f is not None and f["cork"] >= 0.05 and f["dark"] >= 0.05 and 45 <= f["lh"] <= 85 and f["ls"] >= 100
 
 
@@ -282,8 +281,6 @@ def _fertilizers(img, buttons, out):
         rows.setdefault(round(out[i][1][3] / max(8, 40 * buttons[i][4])), []).append(i)
     for key, row in rows.items():
         row.sort(key=lambda i: out[i][1][0])
-        # Other cards (potions) in the same row: Big Fertilizer comes right after the potions, and Huge Fertilizer
-        # starts the next row on its own. In the older layout both fertilizers share a row, Big on the left.
         others = [i for i, (name, rect, f) in enumerate(out) if i not in row and rect is not None
                   and round(rect[3] / max(8, 40 * buttons[i][4])) == key]
         for rank, i in enumerate(row):

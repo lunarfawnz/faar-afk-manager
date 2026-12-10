@@ -100,7 +100,6 @@ def set_low_priority(pid, low=True):
             p.nice(want)
         return True
     except Exception as e:
-        # A client that just closed or is restarting isn't a refusal: None means "try again later, don't warn"
         if type(e).__name__ in ("NoSuchProcess", "ZombieProcess"):
             return None
         return False
@@ -192,7 +191,7 @@ def set_muted(mute, unmute):
         from pycaw.pycaw import AudioUtilities
     except Exception:
         return None
-    comtypes.CoInitialize()   # COM is per thread, and this runs on a worker thread
+    comtypes.CoInitialize()
     try:
         changed = 0
         for sess in AudioUtilities.GetAllSessions():

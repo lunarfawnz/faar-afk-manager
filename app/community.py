@@ -7,8 +7,6 @@ import sys
 from . import discord_feed, storage
 
 FILE = "community_webhook.txt"
-# The FAAR catch relay (a Cloudflare Worker that holds the real webhook). This address isn't secret: the relay
-# only accepts catch-shaped posts, strips pings and links, and limits how often anyone can post.
 RELAY_URL = "https://faar.leelynndlang.workers.dev/"
 _cached = None
 

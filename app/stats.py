@@ -17,7 +17,6 @@ KEEP_DAYS = 31
 KEEP_CATCHES = 300
 CASH_HOURS = 48
 
-# What the daily counters are called in summaries, in the order they're listed
 COUNTERS = [
     ("rare_god", "God"), ("rare_omniscient", "Omniscient"), ("rare_apex", "Apex"),
     ("rare_transcendent", "Transcendent"), ("dracula", "Dracula"), ("rebirth", "Rebirths"),
@@ -198,7 +197,6 @@ class Cash:
         pts = self.points(uid, 24)
         if not cost or not pts:
             return None
-        # The rate since the last rebirth (cash drops when it rebirths), else over the day
         since = [p for p in pts if p[0] >= pts[-1][0] - 3 * 3600]
         rate = per_hour(since) or per_hour(pts)
         t, cash = pts[-1]
@@ -297,7 +295,7 @@ def bundle_debug(dest_dir, log_lines=3000):
         return None
     os.makedirs(dest_dir, exist_ok=True)
     path = os.path.join(dest_dir, time.strftime("FAAR catch frames %Y-%m-%d %H%M.zip"))
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:   # the frames are JPEGs already
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
         for d in folders:
             for name in sorted(os.listdir(os.path.join(DEBUG_DIR, d))):
                 full = os.path.join(DEBUG_DIR, d, name)

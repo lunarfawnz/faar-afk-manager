@@ -22,9 +22,9 @@ STRONG_CUTOFF, MEDIUM_CUTOFF = 0.90, 0.80
 LABEL_DARK = 45
 
 
-_learned_scale = {}   # (h, w) -> HUD scale found from the hotbar itself, when it isn't the usual one
-_search_after = {}    # (h, w) -> when the next full search for the HUD size may run
-_maybe_scale = {}     # (h, w) -> a size one search found, waiting for a second search to agree
+_learned_scale = {}
+_search_after = {}
+_maybe_scale = {}
 
 
 def hud_scale(img):
@@ -136,11 +136,11 @@ def _find_layout(img):
     if (got and got[1] >= 3) or w < 200:
         return got
     import time
-    if time.time() < _search_after.get(key, 0):   # searched a moment ago and found nothing (HUD hidden?)
+    if time.time() < _search_after.get(key, 0):
         return got
     _search_after[key] = time.time() + 10
     base = _base_scale(img)
-    def better(a, b):   # more slots lined up wins, then sharper slot edges
+    def better(a, b):
         return b is None or (a[1][1], a[2]) > (b[1][1], b[2])
 
     best = None
@@ -151,7 +151,7 @@ def _find_layout(img):
             cand = (sc, alt[:2], alt[2])
             if better(cand, best):
                 best = cand
-    if best:   # fine-tune around the best coarse size
+    if best:
         for sc in np.arange(best[0] - 0.025, best[0] + 0.026, 0.00625):
             alt = _find_layout_at(img, float(sc), with_score=True)
             if alt and alt[1] >= 3:
@@ -159,8 +159,6 @@ def _find_layout(img):
                 if better(cand, best):
                     best = cand
     if best:
-        # Only trusted once two searches on different frames agree, so a menu or pop-up over the hotbar can't
-        # teach it a wrong size
         prev = _maybe_scale.get(key)
         if prev is not None and abs(prev - best[0]) <= 0.03:
             _learned_scale[key] = best[0]
@@ -189,7 +187,7 @@ def _find_layout_at(img, s, with_score=False):
     for k in range(1, 4):
         emax[k:] = np.maximum(emax[k:], edge[:-k])
         emax[:-k] = np.maximum(emax[:-k], edge[k:])
-    emax_r = emax.copy()   # the right edge is looked for a little wider: slot width varies more than spacing
+    emax_r = emax.copy()
     for k in range(4, max(4, int(round(6 * s))) + 1):
         emax_r[k:] = np.maximum(emax_r[k:], edge[:-k])
         emax_r[:-k] = np.maximum(emax_r[:-k], edge[k:])
@@ -200,7 +198,7 @@ def _find_layout_at(img, s, with_score=False):
     count = np.zeros(len(offs), int)
     darkn = np.zeros(len(offs), int)
     score = np.zeros(len(offs))
-    exact = np.zeros(len(offs))   # edge strength right on the expected lines, to tell close sizes apart
+    exact = np.zeros(len(offs))
     e1 = edge.copy()
     e1[1:] = np.maximum(e1[1:], edge[:-1])
     e1[:-1] = np.maximum(e1[:-1], edge[1:])
@@ -214,8 +212,6 @@ def _find_layout_at(img, s, with_score=False):
         b = np.clip(L + int(69 * s), 0, w)
         n = np.maximum(b - a, 1)
         dark_inside = ((cg[b] - cg[a]) / n < 120) & ((cd[b] - cd[a]) / n > 0.5)
-        # A slot with bright art (a potion, a white-haired character) isn't dark inside, but its frame still
-        # gives two strong edges
         strong = (emax[Lc] > 2.5 * thr) & (emax_r[Rc] > 2.5 * thr)
         ok = inside & (emax[Lc] > thr) & (emax_r[Rc] > thr) & (dark_inside | strong)
         alive &= ok
@@ -231,7 +227,6 @@ def _find_layout_at(img, s, with_score=False):
     near = [c for c in cands if centre(offs[c]) <= 14 * max(s, 0.4)]
     if not near:
         return None
-    # most slots that look like real slots (dark inside), then the sharpest edges right on the slot lines
     pick = max(near, key=lambda c: (darkn[c], exact[c], score[c]))
     if with_score:
         return float(offs[pick]), best, (int(darkn[pick]), float(exact[pick]) / best)
@@ -482,7 +477,6 @@ EVENTS = {
     "hells": "Hell's Gates",
     "slime": "Slime Rain",
 }
-# Checked in this order. Forgotten Ruins comes before Heaven's Collide: its text also says "Falling stars".
 OTHER_TITLE = {"ruins": ["forgotten", "ruins"], "heavens": ["heavens", "heaven", "collide"], "solar": ["solar"], "hells": ["hells", "gates"],
                "slime": ["slime"]}
 OTHER_BODY = {"ruins": ["buried", "remembers", "sinister"], "heavens": ["angelic", "falling"], "solar": ["solar"], "hells": ["hells"], "slime": ["slime"]}
@@ -623,15 +617,15 @@ def slot_label(img, n):
         return None
     sub = img[y0:y1, x0:x1]
     best = None
-    star_ys = []   # rows already seen to be stars; on a dark background they can merge into one tag-like blob
-    for thr in (55, 85):  # most tags have a black outline, a few (Complexity) a dark-coloured one
+    star_ys = []
+    for thr in (55, 85):
         dark = (sub.max(axis=2) < thr).astype(np.uint8)
         cnt, _, st, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
         pieces = [st[i] for i in range(1, cnt) if 7 * s <= st[i][3] <= 26 * s and st[i][2] >= 3 * s]
         for p in sorted(pieces, key=lambda b: -b[2]):
             cy = p[1] + p[3] / 2.0
             line = [b for b in pieces if abs(b[1] + b[3] / 2.0 - cy) <= max(3 * s, p[3] * 0.5)]
-            if _star_row(line, s):   # an unmutated slot's stars sitting low, where a tag would be
+            if _star_row(line, s):
                 star_ys.append((min(b[1] for b in line), max(b[1] + b[3] for b in line)))
                 continue
             if any(a - 2 * s <= cy <= b + 2 * s for a, b in star_ys):
@@ -778,7 +772,7 @@ def slot_mutation(img, n):
     for t in list(_keyed_texts(img, info["box"], s)) + list(_label_texts(img, n)):
         name = _mutation_in(t)
         if name == "dracula" and not info["red"]:
-            continue  # Dracula's tag is red; anything else that reads like it is a misread
+            continue
         if name:
             seen[name] = seen.get(name, 0) + 1
             if seen[name] >= 2 or name == "dracula":
@@ -786,7 +780,7 @@ def slot_mutation(img, n):
     if seen:
         return max(seen, key=seen.get)
     if not info["red"] and _stars_in(img, info["box"], s):
-        return ""   # what looked like a tag is the slot's star row (small or blurred windows)
+        return ""
     return UNKNOWN_RED if info["red"] else UNKNOWN
 
 
@@ -812,7 +806,7 @@ def _stars_in(img, box, s):
         return False
     xs = sorted(b[0] + b[2] / 2.0 for b in alike)
     gaps = np.diff(xs)
-    return bool(gaps.std() <= 0.25 * gaps.mean())   # evenly spaced, like stars
+    return bool(gaps.std() <= 0.25 * gaps.mean())
 
 
 def _dark_bg_tag(img, n):
@@ -824,7 +818,7 @@ def _dark_bg_tag(img, n):
     s = hud_scale(img)
     sub = _crop(img, (l - 8 * s, t - 22 * s, l + 89 * s, t))
     if sub is None or float(sub.max(axis=2).mean()) > 90:
-        return ""   # only for dark backgrounds; elsewhere the shape check already decided
+        return ""
     seen = {}
     for txt in _label_texts(img, n):
         name = _mutation_in(txt)
@@ -835,7 +829,7 @@ def _dark_bg_tag(img, n):
     name = max(seen, key=seen.get)
     if seen[name] < 2:
         return ""
-    if name == "dracula":   # Dracula's tag is red
+    if name == "dracula":
         hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV).reshape(-1, 3).astype(int)
         px = hsv[(hsv[:, 2] >= 110) & (hsv[:, 1] >= 90)]
         if len(px) < 6 or ((px[:, 0] <= 6) | (px[:, 0] >= 172)).mean() < 0.5:
@@ -846,7 +840,7 @@ def _dark_bg_tag(img, n):
 def slot_mutation_cached(img, n, cache, max_age=30.0):
     l, t, _, _ = slot_box(img, n)
     sc = hud_scale(img)
-    th = _thumb(img, (l - 10 * sc, t - 26 * sc, l + 91 * sc, t + 1 * sc))  # same area slot_label looks at
+    th = _thumb(img, (l - 10 * sc, t - 26 * sc, l + 91 * sc, t + 1 * sc))
     old = cache.get(("mut", n))
     if old and _same(old[0], th) and time.time() - old[2] < max_age:
         return old[1]

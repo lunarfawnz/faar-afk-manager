@@ -23,7 +23,7 @@ def tessdeps(src, dst):
         import pefile
     except ImportError:
         pefile = None
-    if pefile is None:   # can't look inside the files, so take them all like before
+    if pefile is None:
         need = set(local)
     else:
         need, todo = set(), ["tesseract.exe"]
@@ -58,8 +58,6 @@ def patchspec(spec):
     line = ("\nFAAR_DROP = %r\na.binaries = [b for b in a.binaries if not any(d in b[0].lower() for d in FAAR_DROP)]\n"
             % (DROP,))
     import re
-    # The splash's text line: during unpacking the exe shows each file it unpacks there, then the app shows
-    # what it's loading with a small progress bar (main.py)
     text = re.sub(r"text_pos=None", "text_pos=(24, 218)", text)
     text = re.sub(r"text_size=\d+", "text_size=10", text)
     if "text_color" not in text:

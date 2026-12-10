@@ -590,7 +590,7 @@ def press_combo(text, hold=0.08):
 
     def ev(vk, down):
         i = INPUT(type=INPUT_KEYBOARD)
-        sc = user32.MapVirtualKeyW(vk, 0)   # some recorders look at the scan code, not just the key code
+        sc = user32.MapVirtualKeyW(vk, 0)
         flags = (0 if down else KEYEVENTF_KEYUP) | (KEYEVENTF_EXTENDEDKEY if vk in _EXTENDED_VK else 0)
         i.u.ki = KEYBDINPUT(vk, sc, flags, 0, 0)
         _send(i)

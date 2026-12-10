@@ -10,7 +10,7 @@ sys.path.insert(0, HERE)
 
 
 def _crash(exc_text):
-    try:   # don't leave the start-up picture over the error message
+    try:
         import pyi_splash
         pyi_splash.close()
     except Exception:

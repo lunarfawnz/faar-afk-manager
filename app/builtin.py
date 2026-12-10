@@ -379,8 +379,6 @@ def _says_out_of_stock(text):
 
 def _stock_left(text, strict=False):
     t = re.sub(r"\s+", "", text.lower())
-    # "x5 Left!" is a stock count; "x1.25 Food" / "x2 Food" (fertilizer effects) are not, even when the
-    # reader splits them over two lines or drops the dot
     t = re.sub(r"x[0-9][0-9.,-]*\W{0,3}f[o0][o0]d", "", t)
     if not strict:
         m = re.search(r"(?<![0-9])x([0-9]{1,3})(?![0-9]|[.,][0-9])", t)
