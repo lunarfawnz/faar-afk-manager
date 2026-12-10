@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- New: set the clip hotkey by pressing it. Click Record next to "Clip hotkey" in Settings > Clipping and press the keys (like Alt+F10); Esc cancels and Clear turns it off. F8 and F9 can't be used, since they pause and stop the app.
+
 ## v1.6.1
 
 - Fixed: a dark-blue or red scene could still be reported as a rare catch with no name (like an "Apex catch" on a night plot). Every real rare catch shows a catch message, so a cutscene look with no catch message at all is no longer reported. The log says so, and its frames are kept (marked "unconfirmed") in case it was real.

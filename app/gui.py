@@ -1865,7 +1865,7 @@ SETTINGS_FORM = [
     ("Clipping", [
         ("clip_key", "Clip hotkey (empty = off)", str,
          "If you use clipping software (Medal, NVIDIA ShadowPlay/Instant Replay, AMD ReLive, OBS replay buffer, "
-         "Xbox Game Bar...), put its 'save clip' hotkey here, like alt+f10, f8 or win+alt+g. The app presses it "
+         "Xbox Game Bar...), click Record and press its 'save clip' hotkey (like Alt+F10 or Win+Alt+G). The app presses it "
          "when a God, Omniscient, Apex or Transcendent catch is reported, so the clip has the whole cutscene: set "
          "the clip length in your software to about 2 minutes (Transcendent's cutscene alone is about a minute). "
          "When a catch cutscene starts, the app brings that account's window to the front and keeps it there "
@@ -1932,6 +1932,16 @@ class AutomationPage(ctk.CTkFrame):
                     v = tk.BooleanVar(value=bool(val))
                     ctk.CTkSwitch(card, text="", variable=v, progress_color=ACCENT, width=44).grid(
                         row=r, column=1, sticky="e", padx=16, pady=(6, 0))
+                elif key == "clip_key":   # click Record, then press the keys
+                    v = tk.StringVar(value=str(val))
+                    box = ctk.CTkFrame(card, fg_color="transparent")
+                    box.grid(row=r, column=1, sticky="e", padx=16, pady=(6, 0))
+                    ctk.CTkEntry(box, textvariable=v, width=150, height=30, fg_color=BG, border_color=BORDER,
+                                 corner_radius=8, font=F(12), placeholder_text="off").pack(side="left")
+                    rec = ghost_button(box, "Record", None, width=70)
+                    rec.configure(command=lambda b=rec, var=v: self._record_hotkey(b, var))
+                    rec.pack(side="left", padx=(6, 0))
+                    ghost_button(box, "Clear", lambda var=v: var.set(""), width=54).pack(side="left", padx=(6, 0))
                 else:
                     v = tk.StringVar(value=str(val))
                     ctk.CTkEntry(card, textvariable=v, width=260 if typ is str else 90, height=30,
@@ -1954,6 +1964,55 @@ class AutomationPage(ctk.CTkFrame):
                              width=200).pack(side="left")
                 r += 1
             ctk.CTkFrame(card, fg_color="transparent", height=10).grid(row=r, column=0)
+
+    def _record_hotkey(self, button, var):
+        """Waits for the next key combo (like Alt+F10) and puts it in the box. Esc cancels; gives up after 10 s."""
+        if getattr(self, "_recording", None):
+            return
+        root = self.winfo_toplevel()
+        held, done = set(), {"v": False}
+        self._recording = True
+        button.configure(text="Press keys…")
+        button.focus_set()   # so the keys don't get typed into a box
+
+        def finish(combo=None):
+            if done["v"]:
+                return
+            done["v"] = True
+            self._recording = None
+            for seq in ("<KeyPress>", "<KeyRelease>"):
+                try:
+                    root.unbind_all(seq)
+                except Exception:
+                    pass
+            button.configure(text="Record")
+            if combo:
+                var.set(combo)
+
+        def key_name(ev):
+            return hotkey_name(ev.keysym)
+
+        def down(ev):
+            name = key_name(ev)
+            if ev.keysym == "Escape":
+                finish()
+            elif name in HOTKEY_MODS:
+                held.add(name)
+            elif name:
+                finish(make_combo(held, name))
+            return "break"
+
+        def up(ev):
+            name = key_name(ev)
+            if name in HOTKEY_MODS:
+                held.discard(name)
+            elif name and not done["v"]:   # Print Screen only sends a key-up on Windows
+                finish(make_combo(held, name))
+            return "break"
+
+        root.bind_all("<KeyPress>", down)
+        root.bind_all("<KeyRelease>", up)
+        self.after(10000, finish)
 
     def reload(self):
         """Shows the current settings in the boxes (after they were changed from the phone)."""
@@ -2081,6 +2140,34 @@ class AutomationPage(ctk.CTkFrame):
         self.after(2500, lambda: self.saved.configure(text=""))
 
 
+HOTKEY_MODS = ("ctrl", "alt", "shift", "win")
+_KEYSYMS = {"control_l": "ctrl", "control_r": "ctrl", "alt_l": "alt", "alt_r": "alt", "meta_l": "alt",
+            "meta_r": "alt", "shift_l": "shift", "shift_r": "shift", "super_l": "win", "super_r": "win",
+            "win_l": "win", "win_r": "win", "return": "enter", "prior": "pageup", "next": "pagedown",
+            "print": "printscreen", "scroll_lock": "scrolllock", "equal": "equals", "grave": "backquote",
+            "apostrophe": "quote", "bracketleft": "[", "bracketright": "]", "kp_enter": "enter"}
+
+
+def hotkey_name(keysym):
+    """A Tk key name ('F10', 'Control_L', 'Prior', 'a') as the clip hotkey's name ('f10', 'ctrl', 'pageup', 'a'),
+    or "" for a key that can't be used."""
+    k = str(keysym or "").lower()
+    if k in _KEYSYMS:
+        return _KEYSYMS[k]
+    if k.startswith("kp_") and k[3:].isdigit():
+        return "num" + k[3:]
+    try:
+        win.parse_combo(k)
+        return k
+    except ValueError:
+        return ""
+
+
+def make_combo(mods, key):
+    """'alt+f10' from the held modifiers and the key, modifiers in a fixed order."""
+    return "+".join([m for m in HOTKEY_MODS if m in mods] + [key])
+
+
 def settings_problems(settings):
     """Values that can't be used, named the way the Settings page shows them."""
     errors = []
@@ -2093,8 +2180,11 @@ def settings_problems(settings):
     if clip:
         try:
             win.parse_combo(clip)
+            if clip.lower().replace(" ", "") in ("f8", "f9"):
+                raise ValueError("F8/F9 pause and stop the app")
         except ValueError:
-            errors.append("Clip hotkey")
+            errors.append("Clip hotkey (F8 and F9 pause/stop the app)" if clip.lower().strip() in ("f8", "f9")
+                          else "Clip hotkey")
     try:
         hh, mm = (int(x) for x in str(settings.get("daily_summary_time", "")).split(":"))
         assert 0 <= hh < 24 and 0 <= mm < 60
