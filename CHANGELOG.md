@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- Fixed: Celestial catches were reported as Apex catches (with no name). The Celestial cutscene's dark-blue starfield looks like Apex's, and the "You have caught [Celestial]" message was ignored because the app didn't know that tier. When the catch message says Celestial, the catch is now dropped and the log says so.
+
 ## v1.5.3
 
 - New: the start-up picture shows what's loading: the files being unpacked, then a small progress bar with each step (OpenCV, the text reader, the app, the window).

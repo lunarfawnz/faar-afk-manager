@@ -12,6 +12,10 @@ from . import builtin
 #   transcendent: about a minute of near-black screens with a faint dark-red glow (hell names, kanji,
 #                 white shapes, a red seal, "TRANSCENDENT"), then a pale island under a dark red sky
 TIERS = {"god": "God", "omniscient": "Omniscient", "apex": "Apex", "transcendent": "Transcendent"}  # rarity order
+# Tiers below the rare ones whose cutscenes can look like a rare one (Celestial's dark-blue starfield passes for
+# Apex). A catch message naming one of these cancels the notification.
+LOWER = {"celestial": "Celestial"}
+LOWER_VOTES = 2   # readings of a lower tier needed to cancel, so one misread can't drop a real catch
 VOTES = {"transcendent": 4}  # it has short red flashes that look like Omniscient, so it needs a longer look
 VOTES_DEFAULT = 2
 VOTE_WINDOW = 15.0
@@ -159,8 +163,18 @@ def tier_of(read):
     return None
 
 
-def tier_matches(read, kind):
-    want = TIERS[kind].lower()
+def lower_tier_of(read):
+    """Which lower (not notified) tier the [Tier] text names, or None."""
+    if len(re.sub(r"[^a-z]", "", (read or "").lower())) < 5 or tier_of(read):
+        return None   # a short scrap like "Ce" could be anything
+    for kind in LOWER:
+        if tier_matches(read, kind, LOWER):
+            return kind
+    return None
+
+
+def tier_matches(read, kind, table=TIERS):
+    want = table[kind].lower()
     got = re.sub(r"[^a-z]", "", read.lower())
     if not got:
         return False
@@ -252,8 +266,15 @@ BIG_ODDS2_RE = re.compile(r"(\d{1,3}(?:[,.]\s?\d{3})+)\W{0,3}\s*Ch[ae]", re.I)  
 BIG_WAIT = 15.0   # after the first name reading, keep looking this long for the "1/N Chance" text
 
 
+def big_lower(flat):
+    """The lower tier named as "[Celestial]" in the big text, or None."""
+    m = re.search(r"\[\s*([A-Za-z]{4,14})\s*[\]\)\}1l|]", flat)
+    return lower_tier_of(m.group(1)) if m else None
+
+
 def big_texts(img):
-    """Readings of the big catch text in this frame, as (name, odds) tuples (either may be "")."""
+    """Readings of the big catch text in this frame, as (name, odds) tuples (either may be "").
+    A lower tier named in it ("[Celestial]") comes back as ("", "", tier)."""
     if img is None or not builtin.ocr_ready():
         return []
     h, w = img.shape[:2]
@@ -283,6 +304,9 @@ def big_texts(img):
             flat = " ".join(tess.image_to_string(pic, config="--psm 6").split())
         except Exception:
             continue
+        low = big_lower(flat)
+        if low:
+            out.append(("", "", low))
         odds = BIG_ODDS_RE.search(flat) or BIG_ODDS2_RE.search(flat)
         if odds:
             out.append(("", re.sub(r"\s", "", odds.group(1)).rstrip(".,")))
@@ -293,7 +317,7 @@ def big_texts(img):
         if "]" in before:
             before = before[before.rindex("]") + 1:]
         words = [wd for wd in re.findall(r"[A-Za-z']+", before) if len(wd) >= 2 and wd.lower() not in
-                 ("you", "have", "caught", "god", "omniscient", "apex", "transcendent")][-3:]
+                 ("you", "have", "caught", "god", "omniscient", "apex", "transcendent", "celestial")][-3:]
         # The name is the last word or two before "With"; each ending is offered, KNOWN picks the real one
         for k in range(1, len(words) + 1):
             out.append((" ".join(words[-k:]), ""))

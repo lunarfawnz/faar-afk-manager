@@ -94,6 +94,7 @@ class AccState:
     rare_first: float = 0.0
     rare_tiers: list = field(default_factory=list)
     rare_upgrade: int = 0
+    rare_lower: list = field(default_factory=list)
     rare_odds: list = field(default_factory=list)
     rare_ann: list = field(default_factory=list)
     rare_big: list = field(default_factory=list)
@@ -755,6 +756,9 @@ class Engine:
             kind, t0 = st.rare_pending
             for tier, name in rare.caught_texts(img):
                 got = rare.tier_of(tier)
+                low = rare.lower_tier_of(tier)
+                if low:
+                    st.rare_lower.append(low)
                 if name and got:
                     st.rare_reads.append(name)
                     st.rare_tiers.append(got)
@@ -774,7 +778,10 @@ class Engine:
                         st.rare_odds.append(odds)
             # The big "You Have Caught [Tier] Name With a 1/N Chance!" text: God's only name source, and the
             # place every tier shows its odds
-            for name, odds in ([] if rare.cutscene(img) else rare.big_texts(img)):   # not during the cutscene
+            for name, odds, *low in ([] if rare.cutscene(img) else rare.big_texts(img)):   # not during the cutscene
+                if low:
+                    st.rare_lower.append(low[0])
+                    continue
                 if name:
                     st.rare_big.append(name)
                     if rare.match_known([name], kind if kind in rare.TIERS else None):
@@ -783,6 +790,16 @@ class Engine:
                             st.rare_shot = img
                 if odds:
                     st.rare_odds.append(odds)
+            # A lower tier's catch whose cutscene looked like a rare one (Celestial looks like Apex): drop it
+            if len(st.rare_lower) >= rare.LOWER_VOTES and len(st.rare_lower) > len(st.rare_tiers):
+                low = max(set(st.rare_lower), key=st.rare_lower.count)
+                self.log(f"The catch message says {rare.LOWER[low]}, not {rare.TIERS[kind]}, so it isn't "
+                         "reported.", acc)
+                st.rare_pending, st.rare_reads, st.rare_tiers, st.rare_odds, st.rare_lower = None, [], [], [], []
+                st.rare_ann, st.rare_big, st.rare_first, st.rare_shot = [], [], 0.0, None
+                st.rare_dbg, st.rare_dbg_t = [], 0.0
+                st.rare_cool = now + rare.COOLDOWN
+                return
             if not (st.rare_reads or st.rare_ann) and now - st.rare_dbg_t >= 3 and len(st.rare_dbg) < 30:
                 st.rare_dbg_t = now
                 st.rare_dbg.append(_jpeg(img, 1280))
@@ -814,7 +831,7 @@ class Engine:
         need = rare.VOTES.get(kind, rare.VOTES_DEFAULT)
         if sum(1 for _, k in st.rare_hits if k == kind) >= need:
             st.rare_hits, st.rare_reads, st.rare_tiers, st.rare_upgrade, st.rare_odds = [], [], [], 0, []
-            st.rare_ann, st.rare_big = [], []
+            st.rare_ann, st.rare_big, st.rare_lower = [], [], []
             st.rare_pending = (kind, now)
             st.rare_shot = img
             self.log(f"{rare.TIERS[kind]} catch cutscene is playing!", acc)
@@ -840,6 +857,7 @@ class Engine:
         st.rare_ann, st.rare_big = [], []
         odds = max(set(st.rare_odds), key=lambda o: (st.rare_odds.count(o), len(o))) if st.rare_odds else ""
         st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
+        st.rare_lower = []
         st.rare_cool = time.time() + rare.COOLDOWN
         at = time.strftime("%I:%M %p").lstrip("0")
         what = f"{tier}, 1 in {odds}" if odds else tier
