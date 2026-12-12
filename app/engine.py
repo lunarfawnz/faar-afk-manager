@@ -885,8 +885,6 @@ class Engine:
             self.catches.add(acc.user_id, acc.username, tier, name, jpeg)
         except Exception:
             pass
-        # Without the text reader nothing can confirm it was a real catch, so it isn't posted to the shared FAAR
-        # channel (other people's dark scenes kept showing up there as nameless Apex catches)
         if not confirmed:
             self.log("The text reader (Tesseract) isn't installed, so this catch couldn't be checked against the "
                      "catch message and isn't shared to the FAAR channel.", acc, "warn")

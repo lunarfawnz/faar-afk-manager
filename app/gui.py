@@ -4,6 +4,7 @@ import os
 import sys
 import queue
 import threading
+import webbrowser
 import time
 import collections
 import tkinter as tk
@@ -238,7 +239,7 @@ class App(ctk.CTk):
                 update.update_exe(info)
                 self.ui(lambda: self._update_done_exe())
             else:
-                result = update.update_source()
+                result = update.update_source(tag=info.get("tag") or None)
                 self.ui(lambda: self._update_done_source(result))
         except Exception as e:
             why = str(e)
@@ -308,10 +309,6 @@ class App(ctk.CTk):
     def apply_mute(self, closing=False, unmute_acc=None):
         if not win.IS_WIN:
             return
-        # Windows remembers mute per program, and every Roblox window is the same program, so a new window can
-        # start muted just because an alt was muted. So each window is set once it's known which account it is:
-        # accounts with Mute on stay muted; the others are unmuted once when their window is first linked (after
-        # that, a mute you set yourself in the volume mixer is left alone).
         alive = [a for a in self.accounts if a.pid and a.hwnd]
         live = {a.pid for a in alive}
         done = getattr(self, "_mute_seen", set()) & live
@@ -1026,16 +1023,32 @@ class App(ctk.CTk):
             self.destroy()
 
 
+TESSERACT_URL = "https://github.com/UB-Mannheim/tesseract/wiki"
+
+
 class AccountsPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_rowconfigure(2, weight=1)
 
         head = ctk.CTkFrame(self, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", padx=28, pady=(26, 10))
         head.grid_columnconfigure(0, weight=1)
+        self.ocr_bar = ctk.CTkFrame(self, fg_color=CARD, corner_radius=12, border_width=1, border_color=WARN)
+        self.ocr_bar.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(self.ocr_bar, text="The text reader (Tesseract) isn't installed. Catch names, Hallow's Eve tags "
+                     "and OUT OF STOCK can't be read, catches can't be checked, so they aren't shared to the FAAR "
+                     "channel. Install it, or use FAAR Manager.exe, which has it built in.", font=F(12),
+                     text_color=WARN, justify="left", wraplength=640, anchor="w").grid(
+            row=0, column=0, sticky="w", padx=14, pady=10)
+        bar_btns = ctk.CTkFrame(self.ocr_bar, fg_color="transparent")
+        bar_btns.grid(row=0, column=1, sticky="e", padx=10)
+        ghost_button(bar_btns, "How to install", lambda: webbrowser.open(TESSERACT_URL), width=120).pack(
+            side="left", padx=4)
+        ghost_button(bar_btns, "Check again", lambda: self._check_ocr(again=True), width=100).pack(side="left", padx=4)
+        self.after(1500, self._check_ocr)
         ctk.CTkLabel(head, text="Accounts", font=F(26, "bold"), text_color=TEXT).grid(row=0, column=0, sticky="w")
         self.sub = ctk.CTkLabel(head, text="", font=F(12), text_color=MUTED)
         self.sub.grid(row=1, column=0, sticky="w")
@@ -1047,10 +1060,19 @@ class AccountsPage(ctk.CTkFrame):
         pill_button(btns, "+  Add account", self._add, width=140).pack(side="left", padx=4)
 
         self.list = ctk.CTkScrollableFrame(self, fg_color="transparent")
-        self.list.grid(row=1, column=0, sticky="nsew", padx=18, pady=(0, 18))
+        self.list.grid(row=2, column=0, sticky="nsew", padx=18, pady=(0, 18))
         self.list.grid_columnconfigure(0, weight=1)
         self.cards = {}
         self.rebuild()
+
+    def _check_ocr(self, again=False):
+        def work():
+            if again:
+                builtin._OCR["ready"] = None
+            ok = builtin.ocr_ready()
+            self.app.ui(lambda: self.ocr_bar.grid_remove() if ok else
+                        self.ocr_bar.grid(row=1, column=0, sticky="ew", padx=28, pady=(0, 10)))
+        threading.Thread(target=work, daemon=True).start()
 
     def rebuild(self):
         for c in self.list.winfo_children():

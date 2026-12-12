@@ -43,7 +43,8 @@ def send_relay(kind, user, name="", detail="", jpeg=None, log=None):
 
     def run():
         import requests
-        data = {"kind": kind, "user": user, "name": name, "detail": detail}
+        from .version import __version__
+        data = {"kind": kind, "user": user, "name": name, "detail": detail, "ver": __version__}
         files = {"image": ("catch.jpg", jpeg, "image/jpeg")} if jpeg else None
         try:
             r = requests.post(url, data=data, files=files, headers={"X-FAAR": "1"}, timeout=25)

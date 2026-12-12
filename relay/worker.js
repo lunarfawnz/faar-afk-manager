@@ -69,8 +69,11 @@ export default {
     const lines = [`**${user}**`];
     if (name) lines.push(`Caught **${name}**`);
     if (detail) lines.push(detail);
+    // Which app version sent it, so posts from people who haven't updated stand out
+    const ver = String(form.get("ver") || "");
+    const footer = /^\d+(\.\d+){1,3}$/.test(ver) ? `FAAR Manager v${ver}` : "FAAR Manager (older than v1.6.2)";
     const embed = { title: info.title, description: lines.join("\n"), color: info.color,
-                    timestamp: new Date().toISOString() };
+                    footer: { text: footer }, timestamp: new Date().toISOString() };
     const payload = { username: "FAAR Catches", embeds: [embed], allowed_mentions: { parse: [] } };
 
     const out = new FormData();

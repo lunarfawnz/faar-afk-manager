@@ -189,7 +189,7 @@ def set_muted(mute, unmute):
         return None
     comtypes.CoInitialize()
     try:
-        found = set()   # windows whose sound was found and set (a window has none until it plays a sound)
+        found = set()
         for sess in AudioUtilities.GetAllSessions():
             pid = getattr(sess, "ProcessId", 0)
             want = True if pid in mute else False if pid in unmute else None

@@ -2,6 +2,9 @@
 
 ## Next
 
+- New: a warning bar on the Accounts page when the text reader (Tesseract) isn't installed, with an install link and a "Check again" button. Without it, catch names, Hallow's Eve tags and OUT OF STOCK can't be read and catches aren't shared.
+- New: shared catch posts in the FAAR channel show which app version sent them, so posts from people who haven't updated stand out.
+- Changed: running from source, the update button now updates to the latest release instead of the newest code on GitHub, so everyone gets the same tested version.
 - Fixed: PCs without the text reader (Tesseract) kept posting fake nameless catches (like an "Apex catch" on an event screen) to the shared FAAR channel, because nothing could check them. Those catches are still noted on that PC but no longer shared. The log says why.
 - Fixed: updating the exe could fail with "Permission denied" when FAAR Manager.exe sits on the Desktop or in OneDrive (Windows' ransomware protection or OneDrive syncing blocks the download there), and could also fail for folder names in other languages (like "Рабочий стол"). Updates now download into the app's own data folder first. If Windows still won't let the new exe in, the old one starts again and the folder with the new exe opens, so it can be copied over by hand.
 - Fixed: with Mute on for an alt, other Roblox windows could start muted too (Windows remembers mute for the whole Roblox program). Each window's sound is now set once the app knows which account it is: Mute accounts are muted, the rest are unmuted. A mute you set yourself in the volume mixer afterwards is left alone.

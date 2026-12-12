@@ -53,7 +53,7 @@ def check():
             if a.get("name", "").lower().endswith(".exe"):
                 exe_url = a.get("browser_download_url")
                 break
-        return {"version": version, "notes": data.get("body", "") or "",
+        return {"version": version, "tag": tag, "notes": data.get("body", "") or "",
                 "exe_url": exe_url, "newer": is_newer(version)}
     except Exception:
         return None
@@ -88,8 +88,6 @@ def update_exe(info, progress=None):
         raise RuntimeError("That release has no .exe attached.")
     exe = os.path.abspath(sys.executable)
     folder = os.path.dirname(exe)
-    # Downloaded into the app's own data folder, not next to the exe: the exe is often on a Desktop or in
-    # OneDrive, where Windows' ransomware protection, OneDrive syncing or a leftover file can block writing.
     stage = os.path.join(storage.DATA_DIR, "update")
     os.makedirs(stage, exist_ok=True)
     new_exe = os.path.join(stage, "FAAR Manager.new.exe")
@@ -104,8 +102,6 @@ def update_exe(info, progress=None):
     old_exe = os.path.join(folder, "FAAR Manager.old.exe")
     bat = os.path.join(stage, "_faar_update.bat")
     name = os.path.basename(exe)
-    # chcp 65001 + UTF-8: folder names in any language (like "Рабочий стол") survive. If Windows won't let the
-    # new exe in, the old one starts again and the folder with the new one opens, so it can be copied by hand.
     script = (
         "@echo off\r\n"
         "chcp 65001 >nul\r\n"
@@ -125,16 +121,19 @@ def update_exe(info, progress=None):
     return True
 
 
-def update_source(progress=None):
+def update_source(progress=None, tag=None):
     folder = _app_dir()
     if has_git():
-        out = subprocess.run(["git", "-C", folder, "pull", "--ff-only"],
-                             capture_output=True, text=True, timeout=120)
-        if out.returncode != 0:
-            raise RuntimeError("git pull failed: " + (out.stderr.strip() or out.stdout.strip())[:200])
-        return "Pulled the latest code. Restart to apply."
+        steps = [["git", "-C", folder, "fetch", "--tags", "origin"]]
+        steps.append(["git", "-C", folder, "merge", "--ff-only", tag] if tag else
+                     ["git", "-C", folder, "pull", "--ff-only"])
+        for cmd in steps:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if out.returncode != 0:
+                raise RuntimeError("git failed: " + (out.stderr.strip() or out.stdout.strip())[:200])
+        return f"Updated to {tag or 'the latest code'}. Restart to apply."
     tmp_zip = os.path.join(folder, "_faar_update.zip")
-    _download(ZIPBALL, tmp_zip, progress)
+    _download(f"{ZIPBALL}/{tag}" if tag else ZIPBALL, tmp_zip, progress)
     with zipfile.ZipFile(tmp_zip) as z:
         root = z.namelist()[0].split("/")[0]
         extract_to = os.path.join(folder, "_faar_update_tmp")
