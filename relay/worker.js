@@ -71,7 +71,7 @@ export default {
     if (detail) lines.push(detail);
     // Which app version sent it, so posts from people who haven't updated stand out
     const ver = String(form.get("ver") || "");
-    const footer = /^\d+(\.\d+){1,3}$/.test(ver) ? `FAAR Manager v${ver}` : "FAAR Manager (older than v1.6.2)";
+    const footer = /^\d+(\.\d+){1,3}$/.test(ver) ? `FAAR Manager v${ver}` : "FAAR Manager (old version)";
     const embed = { title: info.title, description: lines.join("\n"), color: info.color,
                     footer: { text: footer }, timestamp: new Date().toISOString() };
     const payload = { username: "FAAR Catches", embeds: [embed], allowed_mentions: { parse: [] } };
