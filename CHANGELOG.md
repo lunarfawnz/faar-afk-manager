@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## v1.6.2
 
 - New: a warning bar on the Accounts page when the text reader (Tesseract) isn't installed, with an install link and a "Check again" button. Without it, catch names, Hallow's Eve tags and OUT OF STOCK can't be read and catches aren't shared.
 - New: shared catch posts in the FAAR channel show which app version sent them, so posts from people who haven't updated stand out.
