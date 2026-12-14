@@ -1,4 +1,5 @@
 import difflib
+import itertools
 import re
 import time
 
@@ -764,7 +765,7 @@ def slot_mutation(img, n):
         return UNKNOWN_RED if info["red"] else UNKNOWN
     s = hud_scale(img)
     seen = {}
-    for t in list(_keyed_texts(img, info["box"], s)) + list(_label_texts(img, n)):
+    for t in itertools.chain(_keyed_texts(img, info["box"], s), _label_texts(img, n)):
         name = _mutation_in(t)
         if name == "dracula" and not info["red"]:
             continue

@@ -5,6 +5,13 @@
 - New: GitHub and Discord buttons at the bottom of the sidebar that open the FAAR Manager GitHub page and the Discord server.
 - New: the Discord status has a second button, "Join the Discord".
 - New: "Refresh profile picture and name" in each account's ⋯ menu. It fetches the account's current Roblox avatar picture and name, so a changed avatar shows up without removing and re-adding the account. The app also does this for every account by itself when it opens.
+- New: quiet hours for phone alerts (Settings > General), like 23:00-08:00. During those hours your phone doesn't get "Needs you" or disconnect alerts. Rare catches, Dracula and the daily summary still come through, and everything still goes in the activity log.
+- New: the daily summary lists that day's rare catches by name, with the tier, odds and account.
+- New: "Report a problem" button on the Activity log page. It saves a zip to your Downloads folder with the end of the activity log, your settings (without links, webhooks or logins), the app version and your last Test detection pictures, ready to send.
+- New: the phone page shows the odds on rare catches and how long each account's window has been running.
+- Changed: the catch watcher and the automation now share their screenshots of each window instead of each taking their own, so Roblox draws fewer extra frames. That means less CPU and GPU use, especially with many accounts.
+- Changed: reading Hallow's Eve mutation tags is faster. The text reader now stops as soon as two passes agree, instead of always running every pass first.
+- Changed: the phone page only redraws a section when something in it changed, which saves a little phone battery.
 
 ## v1.6.3
 

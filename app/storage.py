@@ -216,6 +216,7 @@ DEFAULT_SETTINGS = {
     "frozen_restart_min": 10,
     "track_cash": True,
     "stuck_alert_min": 60,
+    "quiet_hours": "",
     "mutation_cycle": True,
     "mutation_word": "dracula",
 

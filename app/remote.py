@@ -35,6 +35,27 @@ KINDS = {
     "summary": "Daily summary",
 }
 CURRENT = None
+QUIET_KINDS = ("needs_you", "disconnects")
+
+
+def quiet_span(text):
+    m = re.fullmatch(r"\s*(\d{1,2})[:.](\d{2})\s*(?:-|to|\u2013)\s*(\d{1,2})[:.](\d{2})\s*", str(text or ""))
+    if not m:
+        return None
+    a, b, c, d = (int(x) for x in m.groups())
+    if a > 23 or c > 23 or b > 59 or d > 59 or (a, b) == (c, d):
+        return None
+    return a * 60 + b, c * 60 + d
+
+
+def is_quiet(text, now=None):
+    span = quiet_span(text)
+    if not span:
+        return False
+    t = time.localtime(now)
+    m = t.tm_hour * 60 + t.tm_min
+    a, b = span
+    return a <= m < b if a < b else (m >= a or m < b)
 
 
 def _pbkdf(pin, salt):
@@ -251,6 +272,8 @@ class Remote:
     def notify(self, kind, title, body, acc=None):
         if not self.s.get(f"notify_{kind}", True):
             return
+        if kind in QUIET_KINDS and is_quiet(self.s.get("quiet_hours", "")):
+            return
         subs = list(self.cfg.get("subs", []))
         if not subs:
             return
@@ -329,6 +352,8 @@ class Remote:
                 "cash_rate": rate,
                 "rebirth_eta": (stats.eta_text(app.engine.cash.rebirth_eta(a.user_id))
                                 if a.features.get("rebirth") else ""),
+                "running_for": (stats.running_text(time.time() - stats.window_since(a))
+                                if alive and a.pid else ""),
                 "own_settings": bool(getattr(a, "overrides", None)),
                 "id": a.user_id, "name": a.username, "alive": alive,
                 "launching": app.is_launching(a),
@@ -447,7 +472,7 @@ def _handler(remote):
                 return self._send(200, {"lines": remote.app.log_since(since), "id": remote.app.log_seq})
             if path == "/api/catches":
                 rows = remote.app.engine.catches.recent(100)
-                return self._send(200, {"catches": [{**{k: e.get(k) for k in ("id", "t", "user", "tier", "name")},
+                return self._send(200, {"catches": [{**{k: e.get(k) for k in ("id", "t", "user", "tier", "name", "odds")},
                                                      "pic": bool(e.get("shot"))} for e in rows]})
             if path == "/api/catch_img":
                 cid = re.sub(r"\D", "", (q.get("id") or [""])[0])[:20]

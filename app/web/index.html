@@ -243,7 +243,7 @@ function renderAccounts() {
     return `<div class="card">
       <div class="row"><span class="dot ${dotClass(a)}"></span>
         <div class="grow"><div class="name">${esc(a.name)}${a.own_settings ? '<span class="pill">own settings</span>' : ""}</div>
-          <div class="status">${a.paused && a.alive ? "Paused (this account only)" : esc(a.status || "Offline")}</div></div></div>
+          <div class="status">${a.paused && a.alive ? "Paused (this account only)" : esc(a.status || "Offline")}${a.running_for ? ` · running for ${esc(a.running_for)}` : ""}</div></div></div>
       <div class="btns">${main}
         <button data-act="rejoin" data-id="${a.id}">Rejoin</button>
         <button data-act="${a.paused ? "resume" : "pause"}" data-id="${a.id}" ${a.alive ? "" : "disabled"}>${a.paused ? "▶ Resume" : "⏸ Pause"}</button>
@@ -362,7 +362,7 @@ const catchRow = (c) => `<div class="catch toggle">
       ${c.pic ? `<img loading="lazy" src="/api/catch_img?id=${esc(c.id)}" data-big="${esc(c.id)}" alt="">` : `<img alt="">`}
       <div class="grow"><div class="tier tier-${esc(c.tier)}">${esc(c.tier)} catch</div>
         <div>${esc(c.name || "Name couldn't be read")}</div>
-        <div class="status">${esc(c.user)} · ${new Date(c.t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div></div></div>`;
+        <div class="status">${esc(c.user)} · ${new Date(c.t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${c.odds ? ` · 1 in ${esc(c.odds)}` : ""}</div></div></div>`;
 function hookBig(root) {
   root.querySelectorAll("[data-big]").forEach((i) => i.onclick = () => {
     const b = $("#big"); b.querySelector("img").src = i.src; b.classList.remove("hidden"); });
@@ -409,10 +409,21 @@ function renderKinds() {
   });
 }
 
+const lastSeen = {};
+function changed(name, value) {
+  const k = JSON.stringify(value);
+  if (lastSeen[name] === k) return false;
+  lastSeen[name] = k; return true;
+}
+
 async function refresh() {
   try {
     state = await api("/api/state");
-    renderEngine(); renderToday(); renderAccounts(); renderKinds(); pushStatus(); renderCatches();
+    renderEngine();
+    if (changed("today", state.today)) renderToday();
+    if (changed("acc", [state.accounts, state.features])) renderAccounts();
+    if (changed("kinds", [state.kinds, state.notify])) renderKinds();
+    pushStatus(); renderCatches();
     const lg = await api("/api/log?since=" + logId);
     if (lg.lines.length) {
       const box = $("#log"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;

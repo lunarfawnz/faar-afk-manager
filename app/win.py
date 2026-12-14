@@ -1,6 +1,7 @@
 import ctypes
 import re
 import sys
+import threading
 import time
 
 import numpy as np
@@ -617,7 +618,36 @@ def _dib_to_array(hdc_mem, hbmp, w, h):
     return arr[:, :, :3].copy()
 
 
+_FRAMES = {}
+_FRAMES_LOCK = threading.Lock()
+
+
+def recent_frame(hwnd, max_age=0.4):
+    with _FRAMES_LOCK:
+        got = _FRAMES.get(hwnd)
+    if got is not None and time.time() - got[0] <= max_age:
+        return got[1]
+    return capture_window(hwnd)
+
+
+def _keep_frame(hwnd, img):
+    now = time.time()
+    with _FRAMES_LOCK:
+        if img is None:
+            _FRAMES.pop(hwnd, None)
+        else:
+            _FRAMES[hwnd] = (now, img)
+        for k in [k for k, v in _FRAMES.items() if now - v[0] > 30]:
+            del _FRAMES[k]
+
+
 def capture_window(hwnd):
+    img = _capture_window(hwnd)
+    _keep_frame(hwnd, img)
+    return img
+
+
+def _capture_window(hwnd):
     _require()
     _, _, w, h = client_rect(hwnd)
     if w < 200 or h < 120 or user32.IsIconic(hwnd):

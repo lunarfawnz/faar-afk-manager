@@ -292,6 +292,81 @@ def bundle_debug(dest_dir, log_lines=3000):
     return path
 
 
+SECRET_KEYS = ("webhook", "url", "link", "pin", "cookie", "secret", "token", "password", "key")
+
+
+def safe_settings(settings):
+    out = {}
+    for k, v in (settings or {}).items():
+        if any(w in k.lower() for w in SECRET_KEYS) and not k.endswith("_key"):
+            out[k] = "(set)" if v else ""
+        elif isinstance(v, str) and ("http" in v.lower() or "roblosecurity" in v.lower()):
+            out[k] = "(set)"
+        else:
+            out[k] = v
+    return out
+
+
+def bundle_report(dest_dir, settings, log_lines=3000):
+    import platform
+    import zipfile
+    from .version import __version__
+    os.makedirs(dest_dir, exist_ok=True)
+    path = os.path.join(dest_dir, time.strftime("FAAR problem report %Y-%m-%d %H%M.zip"))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        log = os.path.join(storage.DATA_DIR, "log.txt")
+        if os.path.isfile(log):
+            try:
+                with open(log, "r", encoding="utf-8", errors="replace") as f:
+                    z.writestr("log_end.txt", "".join(f.readlines()[-log_lines:]))
+            except OSError:
+                pass
+        z.writestr("settings.json", json.dumps(safe_settings(settings), indent=2, default=str))
+        tests = os.path.join(storage.DATA_DIR, "test_detection")
+        if os.path.isdir(tests):
+            pics = sorted((os.path.join(tests, n) for n in os.listdir(tests) if n.lower().endswith(".png")),
+                          key=os.path.getmtime, reverse=True)[:3]
+            for full in pics:
+                z.write(full, f"test_detection/{os.path.basename(full)}", zipfile.ZIP_STORED)
+        z.writestr("about.txt", f"FAAR Manager {__version__}\n"
+                                f"Made {time.strftime('%Y-%m-%d %H:%M')}\n"
+                                f"{platform.platform()}\n"
+                                f"Python {platform.python_version()}\n"
+                                "Links, webhooks and logins are left out of settings.json.\n")
+    return path
+
+
+_PID_SINCE = {}
+
+
+def window_since(acc):
+    pid = acc.pid
+    if pid not in _PID_SINCE:
+        since = time.time()
+        try:
+            import psutil
+            since = psutil.Process(pid).create_time()
+        except Exception:
+            pass
+        if len(_PID_SINCE) > 200:
+            _PID_SINCE.clear()
+        _PID_SINCE[pid] = since
+    return _PID_SINCE[pid]
+
+
+def running_text(sec):
+    m = max(0, int(sec)) // 60
+    if m < 1:
+        return "under a minute"
+    if m < 60:
+        return f"{m} min"
+    h, m = divmod(m, 60)
+    if h < 24:
+        return f"{h}h {m:02d}m"
+    d, h = divmod(h, 24)
+    return f"{d}d {h}h"
+
+
 def eta_text(secs):
     if secs is None:
         return ""

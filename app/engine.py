@@ -603,7 +603,7 @@ class Engine:
         def shot():
             nonlocal bg
             if bg is None:
-                bg = win.capture_window(acc.hwnd)
+                bg = win.recent_frame(acc.hwnd)
             return bg
 
         if st.hold in ("rejoin", "rejoin-stopped"):
@@ -734,16 +734,16 @@ class Engine:
                         img = None
                         if watch and now >= st.next_rare:
                             st.next_rare = now + (1.0 if st.rare_pending else 0.8)
-                            img = win.capture_window(acc.hwnd)
+                            img = win.recent_frame(acc.hwnd)
                             self._rare_check(acc, st, s, img)
                         if now >= st.next_frame_check:
                             st.next_frame_check = now + 5
                             if img is None:
-                                img = win.capture_window(acc.hwnd)
+                                img = win.recent_frame(acc.hwnd)
                             self._frozen_check(acc, st, s, img)
                         if now >= st.next_cash and s.get("track_cash", True):
                             st.next_cash = now + 600
-                            self._read_cash(acc, img if img is not None else win.capture_window(acc.hwnd))
+                            self._read_cash(acc, img if img is not None else win.recent_frame(acc.hwnd))
                             self._stuck_check(acc, st, s)
             except Exception:
                 pass

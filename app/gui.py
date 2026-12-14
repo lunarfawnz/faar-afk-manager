@@ -500,6 +500,14 @@ class App(ctk.CTk):
                     rates.append(f"{a.username} {stats.cash_text(r)}/h")
             if rates:
                 lines.append("Cash per hour: " + ", ".join(rates))
+        day = date or stats.today()
+        got = [e for e in self.engine.catches.recent(300)[::-1]
+               if time.strftime("%Y-%m-%d", time.localtime(e.get("t", 0))) == day and e.get("name")]
+        if got:
+            shown = [f"{e['name']} ({e.get('tier', '')}{', 1 in ' + e['odds'] if e.get('odds') else ''}, "
+                     f"{e.get('user', '')})" for e in got[:8]]
+            more = f" and {len(got) - 8} more" if len(got) > 8 else ""
+            lines.append("Rare catches: " + "; ".join(shown) + more)
         return lines
 
     def send_summary(self, date=None, test=False):
@@ -1156,19 +1164,6 @@ class AccountsPage(ctk.CTkFrame):
         AddAccountDialog(self.app, self)
 
 
-def running_text(sec):
-    m = max(0, int(sec)) // 60
-    if m < 1:
-        return "under a minute"
-    if m < 60:
-        return f"{m} min"
-    h, m = divmod(m, 60)
-    if h < 24:
-        return f"{h}h {m:02d}m"
-    d, h = divmod(h, 24)
-    return f"{d}d {h}h"
-
-
 class AccountCard(ctk.CTkFrame):
     def __init__(self, master, app, acc, page):
         super().__init__(master, fg_color=CARD, corner_radius=16, border_width=1, border_color=BORDER)
@@ -1192,7 +1187,6 @@ class AccountCard(ctk.CTkFrame):
         self.uptime = ctk.CTkLabel(top, text="", font=F(12), text_color=MUTED)
         self.uptime.pack(side="left", padx=(12, 0))
         self._eta_at = 0.0
-        self._pid_seen = (None, 0.0)
 
         feats = self.feats = ctk.CTkFrame(self, fg_color="transparent", height=28)
         feats.grid(row=1, column=1, sticky="ew", pady=(4, 14))
@@ -1266,16 +1260,7 @@ class AccountCard(ctk.CTkFrame):
     def _refresh_uptime(self, alive):
         text = ""
         if alive and self.acc.pid:
-            pid, since = self._pid_seen
-            if pid != self.acc.pid:
-                since = time.time()
-                try:
-                    import psutil
-                    since = psutil.Process(self.acc.pid).create_time()
-                except Exception:
-                    pass
-                self._pid_seen = (self.acc.pid, since)
-            text = "Running for " + running_text(time.time() - since)
+            text = "Running for " + stats.running_text(time.time() - stats.window_since(self.acc))
         if text != self.uptime.cget("text"):
             self.uptime.configure(text=text)
 
@@ -2020,6 +2005,9 @@ SETTINGS_FORM = [
         ("stuck_alert_min", "Tell me when an account stops earning for (min, 0 = off)", float,
          "Uses the cash readings above. If an account's cash hasn't gone up for this long, you get a 'Needs you' "
          "notification: it may be in the lobby, off its spot or stuck behind a pop-up."),
+        ("quiet_hours", "Quiet hours for phone alerts (like 23:00-08:00, empty = off)", str,
+         "During these hours your phone doesn't get 'Needs you' or disconnect alerts. Rare catches, Dracula and "
+         "the daily summary still come through, and everything still goes in the activity log."),
     ]),
     ("Daily summary and Discord", [
         ("discord_rpc", "Show FAAR Manager on my Discord profile", bool,
@@ -2357,6 +2345,8 @@ def settings_problems(settings):
         except ValueError:
             errors.append("Clip hotkey (F8 and F9 pause/stop the app)" if clip.lower().strip() in ("f8", "f9")
                           else "Clip hotkey")
+    if str(settings.get("quiet_hours", "") or "").strip() and remote.quiet_span(settings["quiet_hours"]) is None:
+        errors.append("Quiet hours (write it like 23:00-08:00)")
     try:
         hh, mm = (int(x) for x in str(settings.get("daily_summary_time", "")).split(":"))
         assert 0 <= hh < 24 and 0 <= mm < 60
@@ -2732,13 +2722,33 @@ class LogPage(ctk.CTkFrame):
         head.grid(row=0, column=0, sticky="ew", padx=28, pady=(26, 10))
         head.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(head, text="Activity log", font=F(26, "bold"), text_color=TEXT).grid(row=0, column=0, sticky="w")
-        ghost_button(head, "Clear", self._clear).grid(row=0, column=1)
+        ghost_button(head, "Report a problem", self._report, width=140).grid(row=0, column=1, padx=(0, 8))
+        ghost_button(head, "Clear", self._clear).grid(row=0, column=2)
         self.box = ctk.CTkTextbox(self, font=("Consolas", 12), fg_color=CARD, corner_radius=14,
                                   border_width=1, border_color=BORDER, wrap="word")
         self.box.grid(row=1, column=0, sticky="nsew", padx=28, pady=(0, 24))
         for tag, color in (("info", TEXT), ("warn", WARN), ("error", BAD)):
             self.box.tag_config(tag, foreground=color)
         self.box.configure(state="disabled")
+
+    def _report(self):
+        dest = os.path.join(os.path.expanduser("~"), "Downloads")
+        if not os.path.isdir(dest):
+            dest = os.path.join(os.path.expanduser("~"), "Desktop")
+        try:
+            path = stats.bundle_report(dest, self.app.settings)
+        except Exception as e:
+            messagebox.showerror("Couldn't save", f"Couldn't make the report: {e}")
+            return
+        self.app.log(f"Saved a problem report to {path}")
+        messagebox.showinfo("Report saved", "Saved a zip with the end of the activity log, your settings (without "
+                            "links, webhooks or logins), the app version and your last Test detection pictures. "
+                            "Send it along with what went wrong.")
+        try:
+            import subprocess
+            subprocess.Popen(["explorer", "/select,", path])
+        except Exception:
+            pass
 
     def drain(self):
         lines = []
