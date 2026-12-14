@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## v1.6.4
 
 - New: GitHub and Discord buttons at the bottom of the sidebar that open the FAAR Manager GitHub page and the Discord server.
 - New: the Discord status has a second button, "Join the Discord".
