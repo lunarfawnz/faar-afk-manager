@@ -12,6 +12,7 @@
 - Changed: the catch watcher and the automation now share their screenshots of each window instead of each taking their own, so Roblox draws fewer extra frames. That means less CPU and GPU use, especially with many accounts.
 - Changed: reading Hallow's Eve mutation tags is faster. The text reader now stops as soon as two passes agree, instead of always running every pass first.
 - Changed: the phone page only redraws a section when something in it changed, which saves a little phone battery.
+- Fixed: a character with levels (one that always shows "Lvl. 3" or similar on its slot) could be read as held when nothing was held. The "Lvl." text now only backs up a held slot that also shows some of the blue border.
 
 ## v1.6.3
 

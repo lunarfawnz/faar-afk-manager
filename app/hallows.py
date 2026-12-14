@@ -394,6 +394,7 @@ def lvl_score(img, n):
 
 
 LVL_ON, LVL_OFF, LVL_MIN_SCALE, LVL_VETO_SCALE = 0.62, 0.45, 0.9, 0.7
+LVL_FRAME_MIN = 0.2
 
 
 def held_slot(img, slots=None):
@@ -420,7 +421,8 @@ def held_slot(img, slots=None):
         lv = {n: lvl_score(img, n) for n in mine}
         if not unique:
             on = [n for n, v in lv.items() if v >= LVL_ON]
-            if len(on) == 1 and all(v <= LVL_OFF for n, v in lv.items() if n != on[0]):
+            if (len(on) == 1 and all(v <= LVL_OFF for n, v in lv.items() if n != on[0])
+                    and scores.get(on[0], 0.0) >= LVL_FRAME_MIN):
                 return on[0], scores
     if not unique:
         return None, scores
