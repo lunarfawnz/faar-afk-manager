@@ -123,45 +123,48 @@ def hotbar_layout(img):
 
 
 def _find_layout(img):
+    import time
     h, w = img.shape[:2]
     key = (h, w)
-    first = hud_scale(img)
-    got = _find_layout_at(img, first)
-    if (got and got[1] >= 3) or w < 200:
-        return got
-    import time
-    if time.time() < _search_after.get(key, 0):
-        return got
-    _search_after[key] = time.time() + 10
     base = _base_scale(img)
-    def better(a, b):
-        return b is None or (a[1][1], a[2]) > (b[1][1], b[2])
-
+    learned = _learned_scale.get(key)
+    at_base = _find_layout_at(img, base, with_score=True)
+    if learned:
+        got = _find_layout_at(img, learned, with_score=True)
+        if at_base and at_base[1] >= 3 and (not got or _sharper(at_base, got)):
+            _learned_scale.pop(key, None)
+            return at_base[:2]
+        if got and got[1] >= 3:
+            return got[:2]
+    if (at_base and at_base[1] >= 3) or w < 200:
+        return at_base[:2] if at_base else None
+    if time.time() < _search_after.get(key, 0):
+        return at_base[:2] if at_base else None
+    _search_after[key] = time.time() + 10
     best = None
-    coarse = [round(x, 4) for x in [1.0, base] + list(np.arange(0.4, 2.0, 0.025))]
-    for sc in coarse:
+    for sc in [round(x, 4) for x in list(np.arange(0.4, 2.0, 0.025))]:
         alt = _find_layout_at(img, sc, with_score=True)
-        if alt and alt[1] >= 3 and alt[1] > (got[1] if got else 0):
-            cand = (sc, alt[:2], alt[2])
-            if better(cand, best):
-                best = cand
+        if alt and alt[1] >= 3 and (best is None or _sharper(alt, best[1])):
+            best = (sc, alt)
     if best:
         for sc in np.arange(best[0] - 0.025, best[0] + 0.026, 0.00625):
             alt = _find_layout_at(img, float(sc), with_score=True)
-            if alt and alt[1] >= 3:
-                cand = (round(float(sc), 4), alt[:2], alt[2])
-                if better(cand, best):
-                    best = cand
+            if alt and alt[1] >= 3 and _sharper(alt, best[1]):
+                best = (round(float(sc), 4), alt)
     if best:
         prev = _maybe_scale.get(key)
         if prev is not None and abs(prev - best[0]) <= 0.03:
             _learned_scale[key] = best[0]
             _maybe_scale.pop(key, None)
             _search_after.pop(key, None)
-            return best[1]
+            return best[1][:2]
         _maybe_scale[key] = best[0]
         _search_after[key] = time.time() + 3
-    return got
+    return at_base[:2] if at_base else None
+
+
+def _sharper(a, b):
+    return a[2][1] > b[2][1] * 1.15 or (a[2][1] >= b[2][1] * 0.87 and a[1] > b[1])
 
 
 def _find_layout_at(img, s, with_score=False):
@@ -773,17 +776,30 @@ def _stars_in(img, box, s):
     if sub is None:
         return False
     hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)
-    m = ((hsv[..., 2] >= 120) & (hsv[..., 1] >= 120)).astype(np.uint8)
-    orange = (hsv[..., 0] >= 6) & (hsv[..., 0] <= 24)
-    n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=4)
-    blobs = [(i, st[i]) for i in range(1, n) if st[i][4] >= 4 and 0.7 <= st[i][2] / max(1, st[i][3]) <= 1.6
-             and orange[lab == i].mean() >= 0.8]
+    hh_, sat, val = hsv[..., 0].astype(int), hsv[..., 1], hsv[..., 2]
+    vivid = (val >= 120) & (sat >= 120)
+    masks = [vivid]
+    if vivid.sum() >= 10:
+        hist = np.bincount(hh_[vivid] // 10, minlength=18)
+        for b in np.argsort(hist)[::-1][:4]:
+            if hist[b] >= 0.05 * vivid.sum():
+                masks.append(vivid & (np.abs(hh_ - (b * 10 + 5)) <= 9))
+    for m in masks:
+        m = m.astype(np.uint8)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=4)
+        blobs = [st[i] for i in range(1, n) if st[i][4] >= 4 and 0.7 <= st[i][2] / max(1, st[i][3]) <= 1.6]
+        if _even_row(blobs):
+            return True
+    return False
+
+
+def _even_row(blobs):
     if len(blobs) < 4:
         return False
-    a0 = float(np.median([b[4] for _, b in blobs]))
-    h0 = float(np.median([b[3] for _, b in blobs]))
-    y0 = float(np.median([b[1] + b[3] / 2.0 for _, b in blobs]))
-    alike = [b for _, b in blobs if 0.6 * a0 <= b[4] <= 1.6 * a0 and 0.75 * h0 <= b[3] <= 1.3 * h0
+    a0 = float(np.median([b[4] for b in blobs]))
+    h0 = float(np.median([b[3] for b in blobs]))
+    y0 = float(np.median([b[1] + b[3] / 2.0 for b in blobs]))
+    alike = [b for b in blobs if 0.6 * a0 <= b[4] <= 1.6 * a0 and 0.75 * h0 <= b[3] <= 1.3 * h0
              and abs(b[1] + b[3] / 2.0 - y0) <= max(2.0, 0.3 * h0)]
     if len(alike) < 4:
         return False

@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- Fixed: the app could get stuck reading the hotbar at the wrong size (Test detection showed something like "HUD size 0.43"), so held slots and mutation tags weren't read. It now checks the normal size every time and drops a learned size that fits worse.
+- Fixed: an unmutated character's star row could be read as an unreadable mutation tag ("Mutated") when the stars weren't orange, like purple stars over bright water.
+
 ## v1.6.2
 
 - New: a warning bar on the Accounts page when the text reader (Tesseract) isn't installed, with an install link and a "Check again" button. Without it, catch names, Hallow's Eve tags and OUT OF STOCK can't be read and catches aren't shared.
