@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- New: GitHub and Discord buttons at the bottom of the sidebar that open the FAAR Manager GitHub page and the Discord server.
+- New: the Discord status has a second button, "Join the Discord".
+
 ## v1.6.3
 
 - Fixed: the app could get stuck reading the hotbar at the wrong size (Test detection showed something like "HUD size 0.43"), so held slots and mutation tags weren't read. It now checks the normal size every time and drops a learned size that fits worse.

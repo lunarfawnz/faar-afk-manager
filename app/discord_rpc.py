@@ -8,6 +8,7 @@ import uuid
 APP_ID = "1580566888415625278"
 ICON_URL = "https://raw.githubusercontent.com/lunarfawnz/faar-afk-manager/main/assets/icon_256.png"
 REPO_URL = "https://github.com/lunarfawnz/faar-afk-manager"
+DISCORD_URL = "https://discord.gg/TabmHyhbvB"
 
 
 class Presence:
@@ -91,7 +92,7 @@ def activity(running, total, status, since, version):
         "details": (f"{running} of {total} accounts running" if total > running else f"{running} {word} running"),
         "state": {"Running": "Automation on", "Paused": "Automation paused"}.get(status, "Automation off"),
         "assets": {"large_image": ICON_URL, "large_text": f"FAAR Manager v{version}"},
-        "buttons": [{"label": "Get FAAR Manager", "url": REPO_URL}],
+        "buttons": [{"label": "Get FAAR Manager", "url": REPO_URL}, {"label": "Join the Discord", "url": DISCORD_URL}],
     }
     if status in ("Running", "Paused") and since:
         act["timestamps"] = {"start": int(since)}

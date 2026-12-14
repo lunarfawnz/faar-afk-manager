@@ -20,7 +20,7 @@ from .engine import Engine
 from .storage import (load_accounts, save_accounts, load_settings, save_settings, Account,
                       DATA_DIR, protect)
 from . import builtin, hallows, optimize, update, ability, items, engine, remote, guide
-from .version import __version__
+from .version import __version__, REPO, DISCORD_URL
 
 BG = "#0e1016"
 PANEL = "#151823"
@@ -743,8 +743,15 @@ class App(ctk.CTk):
         self.update_btn.grid(row=14, column=0, pady=(0, 4))
         self.update_btn.grid_remove()
         self._update_info = None
+        links = ctk.CTkFrame(sb, fg_color="transparent")
+        links.grid(row=15, column=0, sticky="ew", padx=14, pady=(2, 4))
+        links.grid_columnconfigure((0, 1), weight=1)
+        ghost_button(links, "GitHub", lambda: webbrowser.open(f"https://github.com/{REPO}")).grid(
+            row=0, column=0, sticky="ew", padx=(0, 4))
+        ghost_button(links, "Discord", lambda: webbrowser.open(DISCORD_URL)).grid(
+            row=0, column=1, sticky="ew", padx=(4, 0))
         ctk.CTkLabel(sb, text=f"v{__version__}", font=F(11), text_color=MUTED).grid(
-            row=15, column=0, pady=(0, 14))
+            row=16, column=0, pady=(0, 14))
 
     def _start(self):
         if not win.IS_WIN:
