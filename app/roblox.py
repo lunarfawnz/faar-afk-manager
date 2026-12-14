@@ -55,6 +55,14 @@ def headshot_url(user_id):
         return ""
 
 
+def user_profile(user_id):
+    r = requests.get(f"https://users.roblox.com/v1/users/{int(user_id)}", headers={"User-Agent": UA},
+                     timeout=TIMEOUT)
+    r.raise_for_status()
+    d = r.json()
+    return d.get("name", ""), d.get("displayName", "")
+
+
 def auth_ticket(cookie):
     s = _session(cookie)
     s.headers.update({"Referer": "https://www.roblox.com/", "Origin": "https://www.roblox.com",

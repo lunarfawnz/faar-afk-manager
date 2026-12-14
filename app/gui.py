@@ -1287,6 +1287,7 @@ class AccountCard(ctk.CTkFrame):
         m.add_command(label="Test detection (what the app sees)", command=lambda: test_detection(self.app, self.acc))
         m.add_command(label="Link an open Roblox window", command=lambda: LinkWindowDialog(self.app, self.acc))
         m.add_command(label="Update cookie", command=lambda: AddAccountDialog(self.app, self.page))
+        m.add_command(label="Refresh profile picture and name", command=self._refresh_profile)
         paused = self.acc.user_id in self.app.engine.paused_accounts
         m.add_command(label="Resume this account" if paused else "Pause this account only",
                       command=lambda: self.app.pause_account(self.acc))
@@ -1294,6 +1295,40 @@ class AccountCard(ctk.CTkFrame):
         m.add_separator()
         m.add_command(label="Remove account", command=self._remove)
         m.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
+
+    def _refresh_profile(self):
+        acc = self.acc
+
+        def work():
+            try:
+                name, shown = roblox.user_profile(acc.user_id)
+            except Exception as e:
+                self.app.ui(lambda: messagebox.showerror("Couldn't refresh", f"Couldn't reach Roblox: {e}"))
+                return
+            url = roblox.headshot_url(acc.user_id)
+
+            def apply():
+                changed = []
+                if name and name != acc.username:
+                    changed.append(f"username {acc.username} \u2192 {name}")
+                    acc.username = name
+                if shown and shown != acc.display_name:
+                    changed.append(f"display name \u2192 {shown}")
+                    acc.display_name = shown
+                if url and url != acc.avatar_url:
+                    changed.append("new picture")
+                    acc.avatar_url = url
+                self.app.save()
+                self.page.rebuild()
+                self.app.log(f"Refreshed {acc.username}: " + (", ".join(changed) if changed else "nothing changed")
+                             + ".")
+                if not url:
+                    messagebox.showinfo("Picture not ready", "Roblox hasn't made the new picture yet. Try again "
+                                        "in a minute.")
+
+            self.app.ui(apply)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _remove(self):
         if messagebox.askyesno("Remove account", f"Remove {self.acc.username}? Its saved cookie is deleted."):

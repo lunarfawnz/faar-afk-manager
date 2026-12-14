@@ -4,6 +4,7 @@
 
 - New: GitHub and Discord buttons at the bottom of the sidebar that open the FAAR Manager GitHub page and the Discord server.
 - New: the Discord status has a second button, "Join the Discord".
+- New: "Refresh profile picture and name" in each account's ⋯ menu. It fetches the account's current Roblox avatar picture and name, so a changed avatar shows up without removing and re-adding the account.
 
 ## v1.6.3
 
