@@ -4,6 +4,8 @@
 
 - Fixed: the app could get stuck reading the hotbar at the wrong size (Test detection showed something like "HUD size 0.43"), so held slots and mutation tags weren't read. It now checks the normal size every time and drops a learned size that fits worse.
 - Fixed: an unmutated character's star row could be read as an unreadable mutation tag ("Mutated") when the stars weren't orange, like purple stars over bright water.
+- Fixed: a slot could show as held when nothing was held, when the hotbar sat over bright blue water. A slot now only counts as held when its own border turns blue.
+- Fixed: a star row split up by bright water could still be read as "Mutated".
 
 ## v1.6.2
 

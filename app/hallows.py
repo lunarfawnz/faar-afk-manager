@@ -315,6 +315,14 @@ def slot_frame(img, n):
     bottom = side(row, h - 3 * pad - bar, h - pad - bar, 1)
     m = 4 * pad
     inner = float(blue[m:h - m, m:w - m].mean()) if h > 2 * m + 2 and w > 2 * m + 2 else 1.0
+    a, z = 2 * pad - 1, 3 * pad
+    box = blue[a:h - a, a:w - a]
+    t = z - a
+    own = 0.0
+    if box.shape[0] > 2 * t + 2 and box.shape[1] > 2 * t + 2:
+        own = min(float(box[:t].mean()), float(box[-t:].mean()), float(box[:, :t].mean()), float(box[:, -t:].mean()))
+    if own < 0.25:
+        return 0.0, inner
     return min(left, right, top, bottom), inner
 
 
@@ -766,8 +774,14 @@ def slot_mutation(img, n):
                 return name
     if seen:
         return max(seen, key=seen.get)
-    if not info["red"] and _stars_in(img, info["box"], s):
-        return ""
+    if not info["red"]:
+        bx0, by0, bx1, by1 = info["box"]
+        l, _, r, _ = slot_box(img, n)
+        if _stars_in(img, info["box"], s):
+            return ""
+        row = _stars_in(img, (min(bx0, l), by0 - 5 * s, max(bx1, r), by1 + 5 * s), s)
+        if row and by0 - 1 <= row <= by1 + 1:
+            return ""
     return UNKNOWN_RED if info["red"] else UNKNOWN
 
 
@@ -788,8 +802,9 @@ def _stars_in(img, box, s):
         m = m.astype(np.uint8)
         n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=4)
         blobs = [st[i] for i in range(1, n) if st[i][4] >= 4 and 0.7 <= st[i][2] / max(1, st[i][3]) <= 1.6]
-        if _even_row(blobs):
-            return True
+        row = _even_row(blobs)
+        if row:
+            return box[1] - 2 + row
     return False
 
 
@@ -805,7 +820,7 @@ def _even_row(blobs):
         return False
     xs = sorted(b[0] + b[2] / 2.0 for b in alike)
     gaps = np.diff(xs)
-    return bool(gaps.std() <= 0.25 * gaps.mean())
+    return max(y0, 0.01) if gaps.std() <= 0.25 * gaps.mean() else 0.0
 
 
 def _dark_bg_tag(img, n):
