@@ -181,6 +181,7 @@ class App(ctk.CTk):
             self.after(800, self.remote.start)
         if self.settings.get("check_updates", True):
             self.after(1500, lambda: threading.Thread(target=self._check_updates, daemon=True).start())
+        self.after(3000, lambda: self.refresh_profiles(list(self.accounts)))
         if win.IS_WIN:
             threading.Thread(target=self.apply_graphics, kwargs={"quiet": True}, daemon=True).start()
         if not win.IS_WIN:
@@ -753,6 +754,51 @@ class App(ctk.CTk):
         ctk.CTkLabel(sb, text=f"v{__version__}", font=F(11), text_color=MUTED).grid(
             row=16, column=0, pady=(0, 14))
 
+    def refresh_profiles(self, accs, manual=False):
+        if not accs:
+            return
+
+        def work():
+            got = []
+            for acc in accs:
+                try:
+                    name, shown = roblox.user_profile(acc.user_id)
+                except Exception as e:
+                    if manual:
+                        self.ui(lambda e=e: messagebox.showerror("Couldn't refresh", f"Couldn't reach Roblox: {e}"))
+                    continue
+                got.append((acc, name, shown, roblox.headshot_url(acc.user_id)))
+                time.sleep(0.3)
+            if got:
+                self.ui(lambda: apply(got))
+
+        def apply(got):
+            any_change = False
+            for acc, name, shown, url in got:
+                changed = []
+                if name and name != acc.username:
+                    changed.append(f"username {acc.username} \u2192 {name}")
+                    acc.username = name
+                if shown and shown != acc.display_name:
+                    changed.append(f"display name \u2192 {shown}")
+                    acc.display_name = shown
+                if url and url != acc.avatar_url:
+                    changed.append("new picture")
+                    acc.avatar_url = url
+                if changed or manual:
+                    self.log(f"Refreshed {acc.username}: " + (", ".join(changed) if changed else "nothing changed")
+                             + ".")
+                any_change = any_change or bool(changed)
+                if manual and not url:
+                    messagebox.showinfo("Picture not ready", "Roblox hasn't made the new picture yet. Try again "
+                                        "in a minute.")
+            if any_change:
+                self.save()
+            if (any_change or manual) and "accounts" in self.pages:
+                self.pages["accounts"].rebuild()
+
+        threading.Thread(target=work, daemon=True).start()
+
     def _start(self):
         if not win.IS_WIN:
             messagebox.showerror("Windows only", "Automation only works on Windows.")
@@ -1297,38 +1343,7 @@ class AccountCard(ctk.CTkFrame):
         m.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
 
     def _refresh_profile(self):
-        acc = self.acc
-
-        def work():
-            try:
-                name, shown = roblox.user_profile(acc.user_id)
-            except Exception as e:
-                self.app.ui(lambda: messagebox.showerror("Couldn't refresh", f"Couldn't reach Roblox: {e}"))
-                return
-            url = roblox.headshot_url(acc.user_id)
-
-            def apply():
-                changed = []
-                if name and name != acc.username:
-                    changed.append(f"username {acc.username} \u2192 {name}")
-                    acc.username = name
-                if shown and shown != acc.display_name:
-                    changed.append(f"display name \u2192 {shown}")
-                    acc.display_name = shown
-                if url and url != acc.avatar_url:
-                    changed.append("new picture")
-                    acc.avatar_url = url
-                self.app.save()
-                self.page.rebuild()
-                self.app.log(f"Refreshed {acc.username}: " + (", ".join(changed) if changed else "nothing changed")
-                             + ".")
-                if not url:
-                    messagebox.showinfo("Picture not ready", "Roblox hasn't made the new picture yet. Try again "
-                                        "in a minute.")
-
-            self.app.ui(apply)
-
-        threading.Thread(target=work, daemon=True).start()
+        self.app.refresh_profiles([self.acc], manual=True)
 
     def _remove(self):
         if messagebox.askyesno("Remove account", f"Remove {self.acc.username}? Its saved cookie is deleted."):
