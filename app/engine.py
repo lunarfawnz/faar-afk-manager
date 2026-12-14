@@ -882,7 +882,7 @@ class Engine:
         st.rare_dbg, st.rare_dbg_t = [], 0.0
         self.daily.add(acc.user_id, f"rare_{kind}")
         try:
-            self.catches.add(acc.user_id, acc.username, tier, name, jpeg)
+            self.catches.add(acc.user_id, acc.username, tier, name, jpeg, odds)
         except Exception:
             pass
         if not confirmed:

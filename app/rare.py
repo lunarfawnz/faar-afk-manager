@@ -225,11 +225,24 @@ def announcement_texts(img):
             continue
         name = " ".join(wd for wd in re.findall(r"[A-Za-z']+", m.group(2)) if len(wd) >= 2)
         odds = ODDS_RE.search(flat[m.end():])
-        out.append((m.group(1), name, odds.group(1).rstrip(".,") if odds else ""))
+        out.append((m.group(1), name, clean_odds(odds.group(1)) if odds else ""))
     return out
 
 
 BIG_RE = re.compile(r"(?:a?u[gq]ht|cau\w*|\])\W*(?:\[?\s*[A-Za-z]{2,14}\s*[\]\)\}1l|]+)?\s*(.+?)\s+w[il1]th\b", re.I)
+def clean_odds(raw):
+    t = re.sub(r"\s", "", str(raw or "")).rstrip(".,")
+    m = re.match(r"\d{1,3}(?:[,.]\d{3})+(?!\d)", t)
+    if m:
+        return m.group(0).replace(".", ",")
+    m = re.match(r"(\d{1,3}(?:[,.]\d{3})+)\d", t)
+    if m:
+        return m.group(1).replace(".", ",")
+    if re.fullmatch(r"\d{2,7}", t):
+        return f"{int(t):,}"
+    return ""
+
+
 BIG_ODDS_RE = re.compile(r"1\s*[/l|]\s*(\d[\d,\. ]{1,12}\d)\W{0,3}\s*[Cc]")
 BIG_ODDS2_RE = re.compile(r"(\d{1,3}(?:[,.]\s?\d{3})+)\W{0,3}\s*Ch[ae]", re.I)
 BIG_WAIT = 15.0
@@ -274,8 +287,8 @@ def big_texts(img):
         if low:
             out.append(("", "", low))
         odds = BIG_ODDS_RE.search(flat) or BIG_ODDS2_RE.search(flat)
-        if odds:
-            out.append(("", re.sub(r"\s", "", odds.group(1)).rstrip(".,")))
+        if odds and clean_odds(odds.group(1)):
+            out.append(("", clean_odds(odds.group(1))))
         w_at = re.search(r"\s+w[il1]th\b", flat, re.I)
         if not w_at:
             continue

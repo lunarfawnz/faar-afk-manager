@@ -249,7 +249,9 @@ function renderAccounts() {
         <button data-act="${a.paused ? "resume" : "pause"}" data-id="${a.id}" ${a.alive ? "" : "disabled"}>${a.paused ? "▶ Resume" : "⏸ Pause"}</button>
         <button data-shot="${a.id}" ${a.alive ? "" : "disabled"}>📷 View</button>
         <button data-test="${a.id}" ${a.alive ? "" : "disabled"}>🔍 Test</button></div>
-      <div class="hint hidden" data-testtext="${a.id}"></div>
+      <div class="hint hidden" data-testtext="${a.id}" style="white-space:pre-wrap"></div>
+      <div class="btns hidden" data-copybox="${a.id}"><button data-copy="${a.id}">📋 Copy result</button></div>
+      <img class="shot" data-id="${a.id}" alt="">
       ${a.cash != null ? `<div class="cash">Cash <b>${money(a.cash)}</b>${a.cash_rate != null ? ` · <b>+${money(a.cash_rate)}</b>/hour` : ""}${a.rebirth_eta ? ` · ${a.rebirth_eta == "ready" ? "<b>rebirth ready</b>" : `next rebirth <b>${esc(a.rebirth_eta)}</b>`}` : ""}
         · <a href="#" data-chart="${a.id}" style="color:var(--accent-hi)">chart</a></div>
         <svg class="chart hidden" data-chartbox="${a.id}"></svg>` : ""}
@@ -257,11 +259,11 @@ function renderAccounts() {
         `<button class="chip ${a.features[k] ? "on" : ""}" data-feat="${k}" data-id="${a.id}">${esc(label)}</button>`).join("")}</div>
       ${a.features.hallows_eve ? `<div class="hall">Hallow's Eve: <b>${h.since || 0}</b> events since the last Dracula
         · ${h.hits || 0} Dracula / ${h.events || 0} events</div>` : ""}
-      <img class="shot" data-id="${a.id}" alt="">
     </div>`;
   }).join("") || `<div class="card sub">No accounts added yet.</div>`;
   for (const [id, t] of Object.entries(keepTxt)) {
     const el = box.querySelector(`[data-testtext="${id}"]`); if (el) { el.textContent = t; el.classList.remove("hidden"); }
+    const cb = box.querySelector(`[data-copybox="${id}"]`); if (cb) cb.classList.remove("hidden");
   }
   for (const [id, src] of Object.entries(keep)) {
     const i = box.querySelector(`img.shot[data-id="${id}"]`); if (i) { i.src = src; i.style.display = "block"; }
@@ -285,17 +287,36 @@ function renderAccounts() {
     try { await api("/api/feature", { id: +b.dataset.id, key: b.dataset.feat, on }); }
     catch (e) { b.classList.toggle("on", !on); if (e.message !== "login") toast(e.message); }
   });
+  for (const id of testing) {
+    const b = box.querySelector(`[data-test="${id}"]`); if (b) { b.disabled = true; b.textContent = "Testing…"; }
+  }
+  box.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => {
+    const t = box.querySelector(`[data-testtext="${b.dataset.copy}"]`);
+    try { await navigator.clipboard.writeText(t.textContent); toast("Copied."); }
+    catch (e) {
+      const r = document.createRange(); r.selectNodeContents(t);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      toast("Selected. Long-press to copy.");
+    }
+  });
   box.querySelectorAll("[data-test]").forEach((b) => b.onclick = async () => {
-    const id = b.dataset.test, img = box.querySelector(`img.shot[data-id="${id}"]`),
-      txt = box.querySelector(`[data-testtext="${id}"]`);
-    b.disabled = true; b.textContent = "Testing…";
+    const id = b.dataset.test;
+    testing.add(id); b.disabled = true; b.textContent = "Testing…";
     try {
       const r = await api("/api/test", { id: +id });
-      if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
-      img.src = "data:image/jpeg;base64," + r.img; img.style.display = "block";
-      txt.textContent = r.text; txt.classList.remove("hidden");
+      const img = $("#accounts").querySelector(`img.shot[data-id="${id}"]`),
+        txt = $("#accounts").querySelector(`[data-testtext="${id}"]`);
+      if (img) {
+        if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+        img.src = "data:image/jpeg;base64," + r.img; img.style.display = "block";
+        img.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      if (txt) { txt.textContent = r.text; txt.classList.remove("hidden"); }
+      const cb = $("#accounts").querySelector(`[data-copybox="${id}"]`); if (cb) cb.classList.remove("hidden");
     } catch (e) { if (e.message !== "login") toast(e.message); }
-    b.disabled = false; b.textContent = "🔍 Test";
+    testing.delete(id);
+    const nb = $("#accounts").querySelector(`[data-test="${id}"]`);
+    if (nb) { nb.disabled = false; nb.textContent = "🔍 Test"; }
   });
   box.querySelectorAll("[data-shot]").forEach((b) => b.onclick = async () => {
     const id = b.dataset.shot, img = box.querySelector(`img.shot[data-id="${id}"]`);
@@ -318,6 +339,7 @@ function money(v) {
   return "$" + (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, "") + SUFFIX[i];
 }
 const openCharts = new Set();
+const testing = new Set();
 async function drawChart(svg, id) {
   try {
     const pts = (await api("/api/cash?id=" + id)).points;

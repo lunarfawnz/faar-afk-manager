@@ -92,7 +92,7 @@ class Catches:
         self.lock = threading.RLock()
         self.items = _read(self.path, [])
 
-    def add(self, uid, user, tier, name, jpeg=None):
+    def add(self, uid, user, tier, name, jpeg=None, odds=""):
         with self.lock:
             cid = f"{int(time.time() * 1000)}"
             shot = ""
@@ -105,7 +105,7 @@ class Catches:
                 except Exception:
                     shot = ""
             entry = {"id": cid, "t": int(time.time()), "uid": uid, "user": user, "tier": tier, "name": name,
-                     "shot": shot}
+                     "shot": shot, "odds": odds or ""}
             self.items.append(entry)
             for old in self.items[:-KEEP_CATCHES]:
                 self._drop_shot(old)

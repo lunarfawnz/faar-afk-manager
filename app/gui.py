@@ -1103,6 +1103,19 @@ class AccountsPage(ctk.CTkFrame):
         AddAccountDialog(self.app, self)
 
 
+def running_text(sec):
+    m = max(0, int(sec)) // 60
+    if m < 1:
+        return "under a minute"
+    if m < 60:
+        return f"{m} min"
+    h, m = divmod(m, 60)
+    if h < 24:
+        return f"{h}h {m:02d}m"
+    d, h = divmod(h, 24)
+    return f"{d}d {h}h"
+
+
 class AccountCard(ctk.CTkFrame):
     def __init__(self, master, app, acc, page):
         super().__init__(master, fg_color=CARD, corner_radius=16, border_width=1, border_color=BORDER)
@@ -1123,7 +1136,10 @@ class AccountCard(ctk.CTkFrame):
         self.status.pack(side="left", padx=14)
         self.eta = ctk.CTkLabel(top, text="", font=F(12), text_color=MUTED)
         self.eta.pack(side="left")
+        self.uptime = ctk.CTkLabel(top, text="", font=F(12), text_color=MUTED)
+        self.uptime.pack(side="left", padx=(12, 0))
         self._eta_at = 0.0
+        self._pid_seen = (None, 0.0)
 
         feats = self.feats = ctk.CTkFrame(self, fg_color="transparent", height=28)
         feats.grid(row=1, column=1, sticky="ew", pady=(4, 14))
@@ -1194,12 +1210,32 @@ class AccountCard(ctk.CTkFrame):
         if text != self.eta.cget("text"):
             self.eta.configure(text=text)
 
+    def _refresh_uptime(self, alive):
+        text = ""
+        if alive and self.acc.pid:
+            pid, since = self._pid_seen
+            if pid != self.acc.pid:
+                since = time.time()
+                try:
+                    import psutil
+                    since = psutil.Process(self.acc.pid).create_time()
+                except Exception:
+                    pass
+                self._pid_seen = (self.acc.pid, since)
+            text = "Running for " + running_text(time.time() - since)
+        if text != self.uptime.cget("text"):
+            self.uptime.configure(text=text)
+
     def refresh(self):
         try:
             self._refresh_eta()
         except Exception:
             pass
         alive = bool(self.acc.hwnd) and win.is_window(self.acc.hwnd)
+        try:
+            self._refresh_uptime(alive)
+        except Exception:
+            pass
         busy = not alive and self.app.is_launching(self.acc)
         st = self.acc.status if (alive or self.acc.status != "In game") else "Offline"
         if alive and self.acc.user_id in self.app.engine.paused_accounts:
@@ -1382,8 +1418,14 @@ class CatchesPage(ctk.CTkFrame):
         head.grid(row=0, column=0, sticky="ew", padx=28, pady=(26, 4))
         head.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(head, text="Catches", font=F(26, "bold"), text_color=TEXT).grid(row=0, column=0, sticky="w")
-        ghost_button(head, "Save catch frames", self._bundle, width=150).grid(row=0, column=1, padx=(0, 8))
-        ghost_button(head, "Refresh", lambda: self.fill(force=True)).grid(row=0, column=2)
+        self.query = ctk.CTkEntry(head, placeholder_text="Search name or account", width=200, height=32,
+                                  fg_color=CARD, border_color=BORDER, text_color=TEXT, font=F(12))
+        self.query.grid(row=0, column=1, padx=(0, 8))
+        self.query.bind("<KeyRelease>", lambda e: self._search_soon())
+        self._search_job = None
+        ghost_button(head, "Export", self._export, width=80).grid(row=0, column=2, padx=(0, 8))
+        ghost_button(head, "Save catch frames", self._bundle, width=150).grid(row=0, column=3, padx=(0, 8))
+        ghost_button(head, "Refresh", lambda: self.fill(force=True)).grid(row=0, column=4)
         self.today = ctk.CTkLabel(self, text="", font=F(12), text_color=MUTED, wraplength=760, justify="left",
                                   anchor="w")
         self.today.grid(row=1, column=0, sticky="w", padx=28, pady=(0, 8))
@@ -1408,6 +1450,44 @@ class CatchesPage(ctk.CTkFrame):
     def _more(self):
         self._limit += 30
         self.fill(force=True)
+
+    def _search_soon(self):
+        if self._search_job:
+            self.after_cancel(self._search_job)
+        self._search_job = self.after(250, self._search_now)
+
+    def _search_now(self):
+        self._search_job = None
+        self._limit = 30
+        self.fill(force=True)
+
+    def _export(self):
+        rows = self.app.engine.catches.recent(100000)
+        if not rows:
+            messagebox.showinfo("No catches", "There are no catches to export yet.")
+            return
+        dest = os.path.join(os.path.expanduser("~"), "Downloads")
+        if not os.path.isdir(dest):
+            dest = os.path.join(os.path.expanduser("~"), "Desktop")
+        path = os.path.join(dest, time.strftime("FAAR catches %Y-%m-%d %H%M.csv"))
+        try:
+            import csv
+            with open(path, "w", newline="", encoding="utf-8-sig") as f:
+                w = csv.writer(f)
+                w.writerow(["Time", "Account", "Tier", "Name", "Odds"])
+                for e in rows:
+                    w.writerow([time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e.get("t", 0))), e.get("user", ""),
+                                e.get("tier", ""), e.get("name", ""),
+                                f"1 in {e['odds']}" if e.get("odds") else ""])
+        except Exception as ex:
+            messagebox.showerror("Couldn't export", f"Couldn't save the file: {ex}")
+            return
+        self.app.log(f"Exported {len(rows)} catches to {path}")
+        try:
+            import subprocess
+            subprocess.Popen(["explorer", "/select,", path])
+        except Exception:
+            messagebox.showinfo("Exported", f"Saved to:\n{path}")
 
     def _pick_tab(self, label):
         self._tab = label.split(" (")[0]
@@ -1485,14 +1565,21 @@ class CatchesPage(ctk.CTkFrame):
         self._fill_stats(everything, force)
         self._fill_tabs(everything)
         allrows = everything if self._tab == "All" else [e for e in everything if e.get("tier") == self._tab]
+        q = self.query.get().strip().lower()
+        if q:
+            allrows = [e for e in allrows if q in f"{e.get('name', '')} {e.get('user', '')}".lower()]
         rows = allrows[:self._limit]
-        key = (len(everything), everything[0]["id"] if everything else "", self._limit, self._tab)
+        key = (len(everything), everything[0]["id"] if everything else "", self._limit, self._tab, q)
         if key == self._seen and not force:
             return
         self._seen = key
         for w in self.box.winfo_children():
             w.destroy()
         self._imgs = []
+        if not rows and q:
+            ctk.CTkLabel(self.box, text=f"No catches match \"{self.query.get().strip()}\".", font=F(13),
+                         text_color=MUTED).grid(row=0, column=0, sticky="w", padx=10, pady=20)
+            return
         if not rows:
             ctk.CTkLabel(self.box, text="No rare catches yet. God, Omniscient, Apex and Transcendent catches show "
                          "up here with a screenshot while automation is running.", font=F(13), text_color=MUTED,
@@ -1521,7 +1608,8 @@ class CatchesPage(ctk.CTkFrame):
             ctk.CTkLabel(card, text=e.get("name") or "Name couldn't be read", font=F(14), text_color=TEXT).grid(
                 row=1, column=1, sticky="w")
             when = time.strftime("%b %d, %I:%M %p", time.localtime(e.get("t", 0)))
-            ctk.CTkLabel(card, text=f"{e.get('user', '')}  ·  {when}", font=F(12), text_color=MUTED).grid(
+            odds = f"  ·  1 in {e['odds']}" if e.get("odds") else ""
+            ctk.CTkLabel(card, text=f"{e.get('user', '')}  ·  {when}{odds}", font=F(12), text_color=MUTED).grid(
                 row=2, column=1, sticky="nw", pady=(0, 12))
             btns = ctk.CTkFrame(card, fg_color="transparent")
             btns.grid(row=0, column=2, rowspan=3, padx=12)
@@ -2266,7 +2354,7 @@ def detection_report(app, acc, img):
     held_slots = []
     for slot in engine.char_slots(s):
         l, t, r, b = hallows.slot_box(img, slot)
-        held, frac = hallows.slot_held(img, slot)
+        held, frac = hallows.slot_held(img, slot, engine.char_slots(s))
         if held:
             held_slots.append(slot)
         boxes.append((l, t, r - l, b - t, GOOD if held else MUTED, f"{slot}{' HELD' if held else ''}"))
@@ -2317,8 +2405,13 @@ class PreviewDialog(ctk.CTkToplevel):
         scale = min(1100 / W, 640 / H, 2.0)
         dw, dh = int(W * scale), int(H * scale)
         self.photo = ImageTk.PhotoImage(bgr_to_pil(img).resize((dw, dh), Image.LANCZOS))
-        ctk.CTkLabel(self, text=text, font=F(13), text_color=TEXT, wraplength=dw).pack(
-            anchor="w", padx=16, pady=(12, 6))
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(12, 6))
+        ctk.CTkLabel(row, text=text, font=F(13), text_color=TEXT, wraplength=dw - 110, justify="left").pack(
+            side="left", anchor="w")
+        self._text = text
+        self.copy_btn = ghost_button(row, "Copy text", self._copy, width=96)
+        self.copy_btn.pack(side="right", anchor="n")
         c = tk.Canvas(self, width=dw, height=dh, highlightthickness=0, bg=BG)
         c.pack(padx=16, pady=(0, 16))
         c.create_image(0, 0, image=self.photo, anchor="nw")
@@ -2327,6 +2420,12 @@ class PreviewDialog(ctk.CTkToplevel):
             if label:
                 c.create_text(x * scale + 2, y * scale - 2, text=label, anchor="sw", fill=color,
                               font=("Segoe UI", 9, "bold"))
+
+    def _copy(self):
+        self.clipboard_clear()
+        self.clipboard_append(self._text)
+        self.copy_btn.configure(text="Copied")
+        self.after(1500, lambda: self.copy_btn.configure(text="Copy text"))
 
 
 class RemotePage(ctk.CTkFrame):

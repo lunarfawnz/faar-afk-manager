@@ -6,6 +6,14 @@
 - Fixed: an unmutated character's star row could be read as an unreadable mutation tag ("Mutated") when the stars weren't orange, like purple stars over bright water.
 - Fixed: a slot could show as held when nothing was held, when the hotbar sat over bright blue water. A slot now only counts as held when its own border turns blue.
 - Fixed: a star row split up by bright water could still be read as "Mutated".
+- New: search box on the Catches page. Type a character or account name to only show those catches; it works with the tier tabs.
+- New: Export button on the Catches page. It saves all your catches to a spreadsheet file (CSV) in your Downloads folder, with the time, account, tier, name and odds.
+- New: catches remember their odds ("1 in 77,401"), shown on the Catches page and in the export.
+- New: each account card shows how long its Roblox window has been running ("Running for 3h 05m"), so a window that keeps rejoining stands out.
+- New: Copy buttons on Test detection results, on the PC and on the phone, so you can paste the result instead of sending a screenshot.
+- Fixed: Test detection on the phone often didn't show the picture or the result, because the page refreshed while the test was running. The picture now shows right under the result.
+- Fixed: the odds reader could glue extra digits onto the odds (like "1 in 536,000402120"). Odds are now only kept when they're a properly written number, and any extra digits are cut off.
+- Fixed: Test detection could show a slot as held when the real run wouldn't, because it skipped the "Lvl." check for your character slots.
 
 ## v1.6.2
 
