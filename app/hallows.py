@@ -299,31 +299,33 @@ def slot_frame(img, n):
     def row(m, y):
         return float(m[y:y + bar, xs].mean()) if 0 <= y and y + bar <= h else 1.0
 
-    def side(get, lo, hi, outward):
+    m = 4 * pad
+    inner = float(blue[m:h - m, m:w - m].mean()) if h > 2 * m + 2 and w > 2 * m + 2 else 1.0
+    a, z = 2 * pad - 1, 3 * pad
+    box = blue[a:h - a, a:w - a]
+    t = z - a
+    if not (box.shape[0] > 2 * t + 2 and box.shape[1] > 2 * t + 2):
+        return 0.0, inner
+    own_l, own_r = float(box[:, :t].mean()), float(box[:, -t:].mean())
+    own_t, own_b = float(box[:t].mean()), float(box[-t:].mean())
+    if min(own_l, own_r, own_t, own_b) < 0.25:
+        return 0.0, inner
+
+    def side(get, lo, hi, outward, own):
         best = 0.0
         for p in range(lo, hi + 1):
             loose = get(blue, p)
             if loose < 0.3:
                 continue
             outer = get(blue, p + outward * bar)
-            if outer < 0.5:
+            if outer < 0.5 or own >= 0.65:
                 best = max(best, loose)
         return best
 
-    left = side(col, pad, 3 * pad, -1)
-    right = side(col, w - 3 * pad - bar, w - pad - bar, 1)
-    top = side(row, pad, 3 * pad, -1)
-    bottom = side(row, h - 3 * pad - bar, h - pad - bar, 1)
-    m = 4 * pad
-    inner = float(blue[m:h - m, m:w - m].mean()) if h > 2 * m + 2 and w > 2 * m + 2 else 1.0
-    a, z = 2 * pad - 1, 3 * pad
-    box = blue[a:h - a, a:w - a]
-    t = z - a
-    own = 0.0
-    if box.shape[0] > 2 * t + 2 and box.shape[1] > 2 * t + 2:
-        own = min(float(box[:t].mean()), float(box[-t:].mean()), float(box[:, :t].mean()), float(box[:, -t:].mean()))
-    if own < 0.25:
-        return 0.0, inner
+    left = side(col, pad, 3 * pad, -1, own_l)
+    right = side(col, w - 3 * pad - bar, w - pad - bar, 1, own_r)
+    top = side(row, pad, 3 * pad, -1, own_t)
+    bottom = side(row, h - 3 * pad - bar, h - pad - bar, 1, own_b)
     return min(left, right, top, bottom), inner
 
 
