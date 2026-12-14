@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## v1.6.3
 
 - Fixed: the app could get stuck reading the hotbar at the wrong size (Test detection showed something like "HUD size 0.43"), so held slots and mutation tags weren't read. It now checks the normal size every time and drops a learned size that fits worse.
 - Fixed: an unmutated character's star row could be read as an unreadable mutation tag ("Mutated") when the stars weren't orange, like purple stars over bright water.
