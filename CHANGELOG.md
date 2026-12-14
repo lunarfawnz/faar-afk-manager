@@ -11,6 +11,7 @@
 - New: catches remember their odds ("1 in 77,401"), shown on the Catches page and in the export.
 - New: each account card shows how long its Roblox window has been running ("Running for 3h 05m"), so a window that keeps rejoining stands out.
 - New: Copy buttons on Test detection results, on the PC and on the phone, so you can paste the result instead of sending a screenshot.
+- Fixed: switching tabs on the Catches page froze the app for a moment. Cards are now kept once they are built, so switching tabs is instant, and new ones are built a few at a time.
 - Fixed: Test detection on the phone often didn't show the picture or the result, because the page refreshed while the test was running. The picture now shows right under the result.
 - Fixed: the odds reader could glue extra digits onto the odds (like "1 in 536,000402120"). Odds are now only kept when they're a properly written number, and any extra digits are cut off.
 - Fixed: Test detection could show a slot as held when the real run wouldn't, because it skipped the "Lvl." check for your character slots.

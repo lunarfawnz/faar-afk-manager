@@ -1411,7 +1411,6 @@ class CatchesPage(ctk.CTkFrame):
         super().__init__(master, fg_color=BG, corner_radius=0)
         self.app = app
         self._seen = None
-        self._imgs = []
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(4, weight=1)
         head = ctk.CTkFrame(self, fg_color="transparent")
@@ -1444,12 +1443,13 @@ class CatchesPage(ctk.CTkFrame):
         self.box.grid(row=4, column=0, sticky="nsew", padx=18, pady=(0, 18))
         self.box.grid_columnconfigure(0, weight=1)
         self._limit = 30
+        self._cards, self._extra, self._gen = {}, [], 0
         self.fill(force=True)
         self.after(5000, self._tick)
 
     def _more(self):
         self._limit += 30
-        self.fill(force=True)
+        self.fill(force=True, stats_too=False)
 
     def _search_soon(self):
         if self._search_job:
@@ -1459,7 +1459,7 @@ class CatchesPage(ctk.CTkFrame):
     def _search_now(self):
         self._search_job = None
         self._limit = 30
-        self.fill(force=True)
+        self.fill(force=True, stats_too=False)
 
     def _export(self):
         rows = self.app.engine.catches.recent(100000)
@@ -1492,7 +1492,7 @@ class CatchesPage(ctk.CTkFrame):
     def _pick_tab(self, label):
         self._tab = label.split(" (")[0]
         self._limit = 30
-        self.fill(force=True)
+        self.fill(force=True, stats_too=False)
 
     def _fill_tabs(self, allrows):
         counts = {}
@@ -1559,10 +1559,11 @@ class CatchesPage(ctk.CTkFrame):
         finally:
             self.after(5000, self._tick)
 
-    def fill(self, force=False):
+    def fill(self, force=False, stats_too=True):
         everything = self.app.engine.catches.recent(300)
         self.today.configure(text="Today: " + "   ·   ".join(self.app.summary_text()))
-        self._fill_stats(everything, force)
+        if stats_too:
+            self._fill_stats(everything, force)
         self._fill_tabs(everything)
         allrows = everything if self._tab == "All" else [e for e in everything if e.get("tier") == self._tab]
         q = self.query.get().strip().lower()
@@ -1573,52 +1574,82 @@ class CatchesPage(ctk.CTkFrame):
         if key == self._seen and not force:
             return
         self._seen = key
-        for w in self.box.winfo_children():
+        self._gen += 1
+        keep = {e["id"] for e in everything}
+        for cid in [c for c in self._cards if c not in keep]:
+            self._cards.pop(cid).destroy()
+        want = {e["id"] for e in rows}
+        for cid, card in self._cards.items():
+            if cid not in want:
+                card.grid_forget()
+        for w in self._extra:
             w.destroy()
-        self._imgs = []
-        if not rows and q:
-            ctk.CTkLabel(self.box, text=f"No catches match \"{self.query.get().strip()}\".", font=F(13),
-                         text_color=MUTED).grid(row=0, column=0, sticky="w", padx=10, pady=20)
-            return
+        self._extra = []
         if not rows:
-            ctk.CTkLabel(self.box, text="No rare catches yet. God, Omniscient, Apex and Transcendent catches show "
-                         "up here with a screenshot while automation is running.", font=F(13), text_color=MUTED,
-                         wraplength=640, justify="left").grid(row=0, column=0, sticky="w", padx=10, pady=20)
+            text = (f"No catches match \"{self.query.get().strip()}\"." if q else
+                    "No rare catches yet. God, Omniscient, Apex and Transcendent catches show up here with a "
+                    "screenshot while automation is running.")
+            lbl = ctk.CTkLabel(self.box, text=text, font=F(13), text_color=MUTED, wraplength=640, justify="left")
+            lbl.grid(row=0, column=0, sticky="w", padx=10, pady=20)
+            self._extra.append(lbl)
             return
-        for i, e in enumerate(rows):
-            card = ctk.CTkFrame(self.box, fg_color=CARD, corner_radius=14, border_width=1, border_color=BORDER)
+        self._place(rows, 0, self._gen, len(allrows) - len(rows))
+
+    def _place(self, rows, start, gen, more):
+        if gen != self._gen:
+            return
+        made = 0
+        i = start
+        while i < len(rows):
+            e = rows[i]
+            card = self._cards.get(e["id"])
+            if card is None:
+                if made >= 6:
+                    break
+                card = self._cards[e["id"]] = self._card(e)
+                made += 1
             card.grid(row=i, column=0, sticky="ew", padx=8, pady=5)
-            card.grid_columnconfigure(1, weight=1)
-            pic = ctk.CTkLabel(card, text="no picture", width=192, height=108, fg_color=CARD_HI, corner_radius=8,
-                               text_color=MUTED, font=F(11))
-            jpg = self.app.engine.catches.image(e["id"]) if e.get("shot") else None
-            if jpg:
-                try:
-                    im = Image.open(io.BytesIO(jpg))
-                    im.thumbnail((192, 108))
-                    ci = ctk.CTkImage(im, size=im.size)
-                    self._imgs.append(ci)
-                    pic.configure(image=ci, text="")
-                except Exception:
-                    pass
-            pic.grid(row=0, column=0, rowspan=3, padx=12, pady=12)
-            tier = e.get("tier", "")
-            ctk.CTkLabel(card, text=f"{tier} catch", font=F(15, "bold"),
-                         text_color=TIER_COLORS.get(tier, TEXT)).grid(row=0, column=1, sticky="w", pady=(12, 0))
-            ctk.CTkLabel(card, text=e.get("name") or "Name couldn't be read", font=F(14), text_color=TEXT).grid(
-                row=1, column=1, sticky="w")
-            when = time.strftime("%b %d, %I:%M %p", time.localtime(e.get("t", 0)))
-            odds = f"  ·  1 in {e['odds']}" if e.get("odds") else ""
-            ctk.CTkLabel(card, text=f"{e.get('user', '')}  ·  {when}{odds}", font=F(12), text_color=MUTED).grid(
-                row=2, column=1, sticky="nw", pady=(0, 12))
-            btns = ctk.CTkFrame(card, fg_color="transparent")
-            btns.grid(row=0, column=2, rowspan=3, padx=12)
-            if jpg:
-                ghost_button(btns, "Open", lambda c=e["id"]: self._open(c), width=80).pack(pady=3)
-            ghost_button(btns, "Delete", lambda c=e["id"]: self._delete(c), width=80).pack(pady=3)
-        if len(allrows) > len(rows):
-            ghost_button(self.box, f"Show more ({len(allrows) - len(rows)} older)", self._more).grid(
-                row=len(rows), column=0, pady=10)
+            i += 1
+        if i < len(rows):
+            self.after(1, lambda: self._place(rows, i, gen, more))
+            return
+        if more > 0:
+            btn = ghost_button(self.box, f"Show more ({more} older)", self._more)
+            btn.grid(row=len(rows), column=0, pady=10)
+            self._extra.append(btn)
+
+    def _card(self, e):
+        card = ctk.CTkFrame(self.box, fg_color=CARD, corner_radius=14, border_width=1, border_color=BORDER)
+        card.grid_columnconfigure(1, weight=1)
+        pic = ctk.CTkLabel(card, text="no picture", width=192, height=108, fg_color=CARD_HI, corner_radius=8,
+                           text_color=MUTED, font=F(11))
+        jpg = self.app.engine.catches.image(e["id"]) if e.get("shot") else None
+        if jpg:
+            try:
+                im = Image.open(io.BytesIO(jpg))
+                im.draft("RGB", (384, 216))
+                im.thumbnail((192, 108))
+                ci = ctk.CTkImage(im, size=im.size)
+                card._pic = ci
+                pic.configure(image=ci, text="")
+            except Exception:
+                pass
+        pic.grid(row=0, column=0, rowspan=3, padx=12, pady=12)
+        tier = e.get("tier", "")
+        ctk.CTkLabel(card, text=f"{tier} catch", font=F(15, "bold"),
+                     text_color=TIER_COLORS.get(tier, TEXT)).grid(row=0, column=1, sticky="w", pady=(12, 0))
+        ctk.CTkLabel(card, text=e.get("name") or "Name couldn't be read", font=F(14), text_color=TEXT).grid(
+            row=1, column=1, sticky="w")
+        when = time.strftime("%b %d, %I:%M %p", time.localtime(e.get("t", 0)))
+        odds = f"  ·  1 in {e['odds']}" if e.get("odds") else ""
+        ctk.CTkLabel(card, text=f"{e.get('user', '')}  ·  {when}{odds}", font=F(12), text_color=MUTED).grid(
+            row=2, column=1, sticky="nw", pady=(0, 12))
+        btns = ctk.CTkFrame(card, fg_color="transparent")
+        btns.grid(row=0, column=2, rowspan=3, padx=12)
+        if jpg:
+            ghost_button(btns, "Open", lambda c=e["id"]: self._open(c), width=80).pack(pady=3)
+        ghost_button(btns, "Delete", lambda c=e["id"]: self._delete(c), width=80).pack(pady=3)
+        return card
 
     def _open(self, cid):
         e = next((x for x in self.app.engine.catches.recent(300) if x["id"] == cid), None)
