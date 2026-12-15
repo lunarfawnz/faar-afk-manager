@@ -100,6 +100,9 @@ class AccState:
     rare_upgrade: int = 0
     rare_lower: list = field(default_factory=list)
     rare_odds: list = field(default_factory=list)
+    rare_panel: dict = field(default_factory=dict)
+    rare_panel_n: int = 0
+    rare_panel_t: float = 0.0
     rare_ann: list = field(default_factory=list)
     rare_big: list = field(default_factory=list)
     stuck_warned: bool = False
@@ -790,6 +793,12 @@ class Engine:
                             st.rare_shot = img
                 if odds:
                     st.rare_odds.append(odds)
+            if (st.rare_first and st.rare_panel_n < 4 and now - st.rare_panel_t >= 2
+                    and not rare.cutscene(img)):
+                st.rare_panel_t = now
+                st.rare_panel_n += 1
+                for tier, got in rare.panel_reads(img).items():
+                    st.rare_panel.setdefault(tier, []).extend(got)
             if len(st.rare_lower) >= rare.LOWER_VOTES and len(st.rare_lower) > len(st.rare_tiers):
                 low = max(set(st.rare_lower), key=st.rare_lower.count)
                 self.log(f"The catch message says {rare.LOWER[low]}, not {rare.TIERS[kind]}, so it isn't "
@@ -832,6 +841,7 @@ class Engine:
         if sum(1 for _, k in st.rare_hits if k == kind) >= need:
             st.rare_hits, st.rare_reads, st.rare_tiers, st.rare_upgrade, st.rare_odds = [], [], [], 0, []
             st.rare_ann, st.rare_big, st.rare_lower = [], [], []
+            st.rare_panel, st.rare_panel_n, st.rare_panel_t = {}, 0, 0.0
             st.rare_pending = (kind, now)
             st.rare_shot = img
             self.log(f"{rare.TIERS[kind]} catch cutscene is playing!", acc)
@@ -867,6 +877,9 @@ class Engine:
             return
         st.rare_ann, st.rare_big = [], []
         odds = max(set(st.rare_odds), key=lambda o: (st.rare_odds.count(o), len(o))) if st.rare_odds else ""
+        if not odds:
+            odds = rare.panel_pick(st.rare_panel, kind)
+        st.rare_panel, st.rare_panel_n, st.rare_panel_t = {}, 0, 0.0
         st.rare_pending, st.rare_reads, st.rare_first, st.rare_tiers, st.rare_odds = None, [], 0.0, [], []
         st.rare_lower = []
         st.rare_cool = time.time() + rare.COOLDOWN

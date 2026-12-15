@@ -1,3 +1,4 @@
+import difflib
 import re
 
 import cv2
@@ -185,6 +186,8 @@ def best_name(reads, bang=True):
 
 ANNOUNCE_RE = re.compile(r"([A-Za-z0-9_]{3,20})\W{0,3}\s*has\s*just\s*\W?\s*[a-z]?[ao]ught\W{0,2}\s*(.+?)\s+w[il1]th\b",
                          re.I)
+PANEL_RIGHT = 0.24
+NEXT_ODDS_RE = re.compile(r"\W{0,3}\s*a?\s*\W{0,2}\s*1\s*[/l|]\s*(\d[\d,\.]{2,})")
 ODDS_RE = re.compile(r"1\s*[/l|]\s*([\d][\d,\.]{2,})")
 
 
@@ -224,7 +227,7 @@ def announcement_texts(img):
         if not m:
             continue
         name = " ".join(wd for wd in re.findall(r"[A-Za-z']+", m.group(2)) if len(wd) >= 2)
-        odds = ODDS_RE.search(flat[m.end():])
+        odds = NEXT_ODDS_RE.match(flat[m.end():])
         out.append((m.group(1), name, clean_odds(odds.group(1)) if odds else ""))
     return out
 
@@ -278,7 +281,9 @@ def big_texts(img):
                                    interpolation=cv2.INTER_NEAREST))
     tess = builtin._OCR["mod"]
     out = []
+    cut = (PANEL_RIGHT - .12) / .76
     for pic in pics:
+        pic[:, :int(pic.shape[1] * cut)] = 255
         try:
             flat = " ".join(tess.image_to_string(pic, config="--psm 6").split())
         except Exception:
@@ -300,6 +305,72 @@ def big_texts(img):
         for k in range(1, len(words) + 1):
             out.append((" ".join(words[-k:]), ""))
     return out
+
+
+PANEL_LINE_RE = re.compile(r"([A-Za-z]{3,14})\W{0,3}\s*[=:-]+\s*\W?\s*1\s*[/l|]\s*(\d[\d,\. ]{1,14}\d)")
+
+
+PANEL_ORDER = ["paradox", "transcendent", "apex", "omniscient", "god", "ancient", "celestial"]
+
+
+def panel_reads(img):
+    if img is None or not builtin.ocr_ready():
+        return {}
+    h, w = img.shape[:2]
+    band = img[int(h * .24):int(h * .72), :int(w * PANEL_RIGHT)]
+    if band.size == 0:
+        return {}
+    tess = builtin._OCR["mod"]
+    out = {}
+    for scale, thr in ((1.5, 70), (1.5, 45), (2.0, 70)):
+        f = scale * 1080.0 / max(1, h)
+        big = cv2.resize(band, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+        mask = _letter_fills(big, thr)
+        if mask.mean() < 0.005:
+            continue
+        try:
+            txt = tess.image_to_string(np.where(mask, 0, 255).astype(np.uint8), config="--psm 6")
+        except Exception:
+            continue
+        for line in txt.splitlines():
+            for m in PANEL_LINE_RE.finditer(line):
+                word = m.group(1).lower()
+                tier = max(PANEL_ORDER, key=lambda t: difflib.SequenceMatcher(None, word, t).ratio())
+                if difflib.SequenceMatcher(None, word, tier).ratio() < 0.75:
+                    continue
+                raw = re.sub(r"\s", "", m.group(2))
+                odds = clean_odds(raw)
+                if odds and odds == raw.rstrip(".,").replace(".", ","):
+                    out.setdefault(tier, []).append(odds)
+    return out
+
+
+def _odds_num(odds):
+    try:
+        return int(odds.replace(",", ""))
+    except ValueError:
+        return 0
+
+
+def panel_pick(reads, kind):
+    best = {}
+    for tier, got in reads.items():
+        votes = {o: got.count(o) for o in set(got)}
+        top = max(votes, key=votes.get)
+        if votes[top] >= 2:
+            best[tier] = _odds_num(top)
+    if kind not in best:
+        return ""
+    i = PANEL_ORDER.index(kind)
+    rarer = [best[t] for t in PANEL_ORDER[:i] if t in best]
+    commoner = [best[t] for t in PANEL_ORDER[i + 1:] if t in best]
+    if any(best[kind] >= r for r in rarer) or any(best[kind] <= c for c in commoner):
+        return ""
+    return f"{best[kind]:,}"
+
+
+def panel_odds(img, kind):
+    return panel_pick(panel_reads(img), kind)
 
 
 def same_player(read, username):

@@ -5,6 +5,8 @@
 - Fixed: a character's star row over a red background (like the Hell's Gates event floor) could be read as a red mutation tag, or as an unreadable "Mutated" tag. When the star row sits right on top of the slot, the app now knows there's no tag, whatever colour is behind it. This also skips the slow text reader for those slots.
 - Fixed: after a character was put away "blind" at the end of Hallow's Eve (because the hotbar couldn't be read), nothing checked that it really went away. A character left out could then be mutated by the next event, like Heaven's Collide turning it Gold. For 3 minutes after a blind put-away, the app now keeps watching that slot, even on a fainter read, and puts the character away within about 2–3 seconds if it's still out, even while the next event's banner is being read. Your phone gets a message when that happens.
 - Changed: while another event is on (like Heaven's Collide or Hell's Gates, which can mutate a held character), a character that's clearly out is put away within about 2 seconds of being seen, instead of about 6.
+- Fixed: your own Omniscient, Apex and Transcendent catches could get the wrong odds (like "1 in 5,640,000" for an Omniscient). The game only shows the "With a 1/N Chance!" line for your own God catches, so the reader was picking up another tier's line from the Current Chances list on the left. It now ignores that list when reading catch messages, and only takes odds written right after "with a".
+- New: your own catches get their odds from the Current Chances list instead, using the line for the tier you caught (like "Omniscient = 1/524,000"). A number is only used when two reads agree and it fits between the tiers above and below it; otherwise the catch just has no odds.
 
 ## v1.6.4
 
