@@ -22,6 +22,7 @@ def free_ram_mb():
         return None
 
 
+VERIFY_AFTER_BLIND = 180
 PRESS_SETTLE = 6.0
 SELENE_STAY = 300
 SELENE_LAST_START = 250
@@ -87,6 +88,8 @@ class AccState:
     next_rare: float = 0
     unread_since: float = 0.0
     blind_held: int = 0
+    verify_slot: int = 0
+    verify_until: float = 0.0
     rare_hits: list = field(default_factory=list)
     rare_pending: object = None
     rare_reads: list = field(default_factory=list)
@@ -1106,7 +1109,18 @@ class Engine:
             _, scores = hallows.held_slot(img, slots)
         lay = hallows.hotbar_layout(img)
         need = 0.6 if hallows.hud_scale(img) >= 0.6 else 0.45
+        if st.verify_slot and now < st.verify_until and lay is not None:
+            v = st.verify_slot
+            others = max([sc for n, sc in scores.items() if n != v] or [0.0])
+            if held_now is None and scores.get(v, 0.0) >= 0.45 and others < 0.3:
+                held_now = v
+            if held_now is not None and held_now != v:
+                st.verify_slot = 0
+        elif st.verify_slot:
+            st.verify_slot = 0
         clear = (scores.get(held_now, 0.0) >= need and lay is not None and lay[1] >= max(slots or [0]))
+        if held_now == st.verify_slot and held_now and now < st.verify_until and scores.get(held_now, 0.0) >= 0.45:
+            clear = lay is not None
         if held_now in slots and clear and now >= st.stray_block.get(held_now, 0):
             n, first = st.stray.get(held_now, (0, now))
             st.stray = {held_now: (n + 1, first)}
@@ -1118,6 +1132,10 @@ class Engine:
                     reason = f"{hallows.EVENTS.get(st.ev_name, st.ev_name)} is on, not Hallow's Eve"
                 else:
                     reason = "no Hallow's Eve event is on"
+                if held_now == st.verify_slot:
+                    st.verify_slot = 0
+                    self.notify("needs_you", "Character was still out",
+                                f"Slot {held_now} was still out after the blind put-away, so it was put away now.", acc)
                 return self._press_for(acc, st, held_now, False, retries=0,
                                        label=f"Slot {held_now} looks held (a character is out) and {reason}, "
                                              f"so pressing {held_now} once to put it away")
@@ -1252,6 +1270,7 @@ class Engine:
         self.notify("needs_you", "Check a held character",
                     f"The hotbar couldn't be read, so slot {slot} was put away blind. Make sure it's not still out.",
                     acc)
+        st.verify_slot, st.verify_until = slot, time.time() + VERIFY_AFTER_BLIND
         return [("key", win.slot_key(slot), f"Putting away slot {slot} (blind)")]
 
     def _timer_check(self, acc, st, s, img, blind=False):
