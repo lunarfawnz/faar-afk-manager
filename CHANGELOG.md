@@ -3,7 +3,8 @@
 ## Next
 
 - Fixed: a character's star row over a red background (like the Hell's Gates event floor) could be read as a red mutation tag, or as an unreadable "Mutated" tag. When the star row sits right on top of the slot, the app now knows there's no tag, whatever colour is behind it. This also skips the slow text reader for those slots.
-- Fixed: after a character was put away "blind" at the end of Hallow's Eve (because the hotbar couldn't be read), nothing checked that it really went away. A character left out could then be mutated by the next event, like Heaven's Collide turning it Gold. For 3 minutes after a blind put-away, the app now keeps watching that slot, even on a fainter read, and puts the character away if it's still out. Your phone gets a message when that happens.
+- Fixed: after a character was put away "blind" at the end of Hallow's Eve (because the hotbar couldn't be read), nothing checked that it really went away. A character left out could then be mutated by the next event, like Heaven's Collide turning it Gold. For 3 minutes after a blind put-away, the app now keeps watching that slot, even on a fainter read, and puts the character away within about 2–3 seconds if it's still out, even while the next event's banner is being read. Your phone gets a message when that happens.
+- Changed: while another event is on (like Heaven's Collide or Hell's Gates, which can mutate a held character), a character that's clearly out is put away within about 2 seconds of being seen, instead of about 6.
 
 ## v1.6.4
 

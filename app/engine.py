@@ -23,6 +23,7 @@ def free_ram_mb():
 
 
 VERIFY_AFTER_BLIND = 180
+VERIFY_SETTLE = 1.5
 PRESS_SETTLE = 6.0
 SELENE_STAY = 300
 SELENE_LAST_START = 250
@@ -704,7 +705,7 @@ class Engine:
                     jobs += self._hallows_decide(acc, st, s, img)
         elif (f.get("hallows_eve") and now >= st.backoff_until and now >= st.next_stray
               and not (st.event_on and not st.done and not st.ending)):
-            st.next_stray = now + 1
+            st.next_stray = now + (0.5 if st.verify_slot and now < st.verify_until else 1)
             img = shot()
             if img is not None:
                 jobs += self._stray_check(acc, st, s, img)
@@ -1099,7 +1100,9 @@ class Engine:
     def _stray_check(self, acc, st, s, img, held_now=None):
         slots = char_slots(s)
         now = time.time()
-        if st.ev_votes or now - st.last_press < PRESS_SETTLE:
+        verifying = bool(st.verify_slot) and now < st.verify_until
+        settle = VERIFY_SETTLE if verifying else PRESS_SETTLE
+        if (st.ev_votes and not verifying) or now - st.last_press < settle:
             st.stray = {}
             return []
         scores = {}
@@ -1124,7 +1127,14 @@ class Engine:
         if held_now in slots and clear and now >= st.stray_block.get(held_now, 0):
             n, first = st.stray.get(held_now, (0, now))
             st.stray = {held_now: (n + 1, first)}
-            if n + 1 >= 4 and now - first >= 6:
+            other_event = bool(st.ev_name) and st.ev_name != "hallows" and not st.event_on
+            if held_now == st.verify_slot and verifying:
+                hits, span = 2, 0.8
+            elif other_event:
+                hits, span = 3, 1.5
+            else:
+                hits, span = 4, 6
+            if n + 1 >= hits and now - first >= span:
                 st.stray = {}
                 if st.event_on:
                     reason = "Hallow's Eve handling is finished for this event"
