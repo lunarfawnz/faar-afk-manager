@@ -765,9 +765,11 @@ def slot_mutation(img, n):
         return ""
     if not info["present"]:
         return _dark_bg_tag(img, n)
+    s = hud_scale(img)
+    if stars_on_slot(img, n, s):
+        return ""
     if not builtin.ocr_ready():
         return UNKNOWN_RED if info["red"] else UNKNOWN
-    s = hud_scale(img)
     seen = {}
     for t in itertools.chain(_keyed_texts(img, info["box"], s), _label_texts(img, n)):
         name = _mutation_in(t)
@@ -788,6 +790,13 @@ def slot_mutation(img, n):
         if row and by0 - 1 <= row <= by1 + 1:
             return ""
     return UNKNOWN_RED if info["red"] else UNKNOWN
+
+
+def stars_on_slot(img, n, s=None):
+    s = s or hud_scale(img)
+    l, t, r, _ = slot_box(img, n)
+    y = _stars_in(img, (l, t - 16 * s, r, t - 1 * s), s)
+    return bool(y) and 5 * s <= t - y <= 11.5 * s
 
 
 def _stars_in(img, box, s):
