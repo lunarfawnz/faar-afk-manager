@@ -103,6 +103,7 @@ class AccState:
     rare_panel: dict = field(default_factory=dict)
     rare_panel_n: int = 0
     rare_panel_t: float = 0.0
+    rare_clipped: bool = False
     rare_ann: list = field(default_factory=list)
     rare_big: list = field(default_factory=list)
     stuck_warned: bool = False
@@ -821,8 +822,12 @@ class Engine:
                 if st.rare_upgrade >= rare.VOTES["transcendent"]:
                     st.rare_pending = ("transcendent", t0)
                     self.log("It's a Transcendent cutscene, not " + rare.TIERS[kind] + ".", acc)
+            if st.rare_first and not st.rare_clipped:
+                st.rare_clipped = True
+                self._clip(acc, s, kind)
             named = len(st.rare_reads) + len(st.rare_ann) >= 3 or bool(
-                rare.match_known(st.rare_big, kind))
+                rare.match_known(st.rare_big, kind)) or bool(
+                rare.match_known(st.rare_reads + st.rare_ann, kind, strict=True))
             if (st.rare_first and now - st.rare_first >= rare.READ_FOR and named
                     and (st.rare_odds or now - st.rare_first >= rare.BIG_WAIT)) \
                     or now - t0 > rare.NAME_WAIT:
@@ -842,6 +847,7 @@ class Engine:
             st.rare_hits, st.rare_reads, st.rare_tiers, st.rare_upgrade, st.rare_odds = [], [], [], 0, []
             st.rare_ann, st.rare_big, st.rare_lower = [], [], []
             st.rare_panel, st.rare_panel_n, st.rare_panel_t = {}, 0, 0.0
+            st.rare_clipped = False
             st.rare_pending = (kind, now)
             st.rare_shot = img
             self.log(f"{rare.TIERS[kind]} catch cutscene is playing!", acc)
@@ -906,7 +912,9 @@ class Engine:
             self.log("The text reader (Tesseract) isn't installed, so this catch couldn't be checked against the "
                      "catch message and isn't shared to the FAAR channel.", acc, "warn")
         self.feed(f"rare_{kind}", f"{tier} catch!", body, acc, jpeg, shared=confirmed)
-        self._clip(acc, s, kind)
+        if not st.rare_clipped:
+            self._clip(acc, s, kind)
+        st.rare_clipped = False
 
     CLIP_HOLD_MAX = 200.0
 

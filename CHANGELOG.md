@@ -7,6 +7,8 @@
 - Changed: while another event is on (like Heaven's Collide or Hell's Gates, which can mutate a held character), a character that's clearly out is put away within about 2 seconds of being seen, instead of about 6.
 - Fixed: your own Omniscient, Apex and Transcendent catches could get the wrong odds (like "1 in 5,640,000" for an Omniscient). The game only shows the "With a 1/N Chance!" line for your own God catches, so the reader was picking up another tier's line from the Current Chances list on the left. It now ignores that list when reading catch messages, and only takes odds written right after "with a".
 - New: your own catches get their odds from the Current Chances list instead, using the line for the tier you caught (like "Omniscient = 1/524,000"). A number is only used when two reads agree and it fits between the tiers above and below it; otherwise the catch just has no odds.
+- Changed: the clip hotkey is pressed as soon as the "You have caught" message shows up (plus your clip delay), instead of only after the app has finished reading the catch. Before, it could press it over a minute late.
+- Changed: a catch is finished as soon as the name read matches a known character, instead of always needing 3 clean reads of the small catch box. Before, own catches could take up to 100 seconds to be reported.
 
 ## v1.6.4
 
