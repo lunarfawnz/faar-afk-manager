@@ -146,9 +146,59 @@ def resolve_link(link, cookie=None):
     return place_id, (code.group(1) if code else None), name
 
 
-def launch_uri(ticket, place_id, link_code=None, tracker=None):
+def _post_json(cookie, url, body):
+    s = _session(cookie)
+    s.headers.update({"Content-Type": "application/json"})
+    r = s.post(url, json=body, timeout=TIMEOUT)
+    token = r.headers.get("x-csrf-token")
+    if r.status_code == 403 and token:
+        s.headers["X-CSRF-TOKEN"] = token
+        r = s.post(url, json=body, timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
+
+def current_server(cookie, user_id):
+    data = _post_json(cookie, "https://presence.roblox.com/v1/presence/users", {"userIds": [int(user_id)]})
+    for p in data.get("userPresences") or []:
+        if int(p.get("userId") or 0) == int(user_id) and p.get("userPresenceType") == 2:
+            job, place = p.get("gameId"), p.get("placeId") or p.get("rootPlaceId")
+            if job and place:
+                return int(place), str(job)
+    return None
+
+
+def private_access_code(cookie, place_id, job_id):
+    s = _session(cookie)
+    cursor = ""
+    for _ in range(5):
+        url = f"https://games.roblox.com/v1/games/{int(place_id)}/private-servers?limit=100"
+        if cursor:
+            url += f"&cursor={urllib.parse.quote(cursor)}"
+        r = s.get(url, timeout=TIMEOUT)
+        if not r.ok:
+            return None
+        data = r.json()
+        for srv in data.get("data") or []:
+            if str(srv.get("id") or "") == str(job_id) and srv.get("accessCode"):
+                return str(srv["accessCode"])
+        cursor = data.get("nextPageCursor") or ""
+        if not cursor:
+            break
+    return None
+
+
+def launch_uri(ticket, place_id, link_code=None, tracker=None, job_id=None, access_code=None):
     tracker = tracker or str(random.randint(100_000_000_000, 999_999_999_999))
-    if link_code:
+    if access_code:
+        place_url = ("https://www.roblox.com/Game/PlaceLauncher.ashx?request=RequestPrivateGame"
+                     f"&browserTrackerId={tracker}&placeId={place_id}&accessCode={access_code}&linkCode="
+                     f"&joinAttemptId={uuid.uuid4()}&joinAttemptOrigin=PlayButton")
+    elif job_id:
+        place_url = ("https://www.roblox.com/Game/PlaceLauncher.ashx?request=RequestGameJob"
+                     f"&browserTrackerId={tracker}&placeId={place_id}&gameId={job_id}&isPlayTogetherGame=false"
+                     f"&joinAttemptId={uuid.uuid4()}&joinAttemptOrigin=PlayButton")
+    elif link_code:
         place_url = ("https://www.roblox.com/Game/PlaceLauncher.ashx?request=RequestPrivateGame"
                      f"&browserTrackerId={tracker}&placeId={place_id}&accessCode=&linkCode={link_code}"
                      f"&joinAttemptId={uuid.uuid4()}&joinAttemptOrigin=PlayButton")
@@ -211,7 +261,7 @@ def _pids_with_tracker(tracker):
     return out
 
 
-def start(account, place_id, link_code=None):
+def start(account, place_id, link_code=None, job_id=None, access_code=None):
     if not win.hold_multi_instance_lock() and win.roblox_pids():
         raise RobloxError("Multi-instance is off because a Roblox window was opened before it could be "
                           "turned on. Close every Roblox window, wait a few seconds, then launch again.")
@@ -221,7 +271,7 @@ def start(account, place_id, link_code=None):
     with _plock:
         _pending.append(p)
         _trackers.add(tracker)
-    os.startfile(launch_uri(ticket, place_id, link_code, tracker))
+    os.startfile(launch_uri(ticket, place_id, link_code, tracker, job_id, access_code))
     return p
 
 
@@ -349,10 +399,10 @@ def forget(pid):
 
 
 def launch(account, place_id, status=lambda s: None, wait_s=100, link_code=None, tries=2,
-           cancelled=lambda: False, known_pids=lambda: ()):
+           cancelled=lambda: False, known_pids=lambda: (), job_id=None, access_code=None):
     for attempt in range(1, tries + 1):
         status("Getting login ticket..." if attempt == 1 else "Starting Roblox again...")
-        p = start(account, place_id, link_code)
+        p = start(account, place_id, link_code, job_id, access_code)
         got = wait_window(p, wait_s, status, cancelled, known_pids)
         if got:
             return got

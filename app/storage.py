@@ -111,6 +111,8 @@ class Account:
     pid: int = 0
     hwnd: int = 0
     status: str = "Offline"
+    server: tuple = ()
+    join_server: tuple = ()
 
     @property
     def cookie(self):
@@ -123,7 +125,7 @@ class Account:
 
     def to_json(self):
         d = asdict(self)
-        for k in ("pid", "hwnd", "status"):
+        for k in ("pid", "hwnd", "status", "server", "join_server"):
             d.pop(k, None)
         return d
 
@@ -156,6 +158,7 @@ def save_accounts(accounts):
 DEFAULT_SETTINGS = {
     "place_id": 0,
     "game_link": "https://www.roblox.com/games/9582986239",
+    "rejoin_same_server": True,
     "window_w": 960, "window_h": 540,
     "auto_arrange": True,
     "maximize_untiled": True,

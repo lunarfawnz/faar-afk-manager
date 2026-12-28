@@ -23,6 +23,8 @@ def free_ram_mb():
 
 
 VERIFY_AFTER_BLIND = 180
+SERVER_EVERY = 120
+SERVER_FRESH = 3600
 VERIFY_SETTLE = 1.5
 PRESS_SETTLE = 6.0
 SELENE_STAY = 300
@@ -90,6 +92,7 @@ class AccState:
     unread_since: float = 0.0
     blind_held: int = 0
     verify_slot: int = 0
+    next_server: float = 0.0
     verify_until: float = 0.0
     rare_hits: list = field(default_factory=list)
     rare_pending: object = None
@@ -485,6 +488,27 @@ class Engine:
             time.sleep(0.25)
         return True
 
+    def _note_server(self, acc):
+        try:
+            got = roblox.current_server(acc.cookie, acc.user_id)
+        except Exception:
+            return
+        if not got:
+            return
+        place, job = got
+        old = acc.server
+        if old and old[1] == job:
+            acc.server = (place, job, old[2], time.time())
+            return
+        code = None
+        try:
+            code = roblox.private_access_code(acc.cookie, place, job)
+        except Exception:
+            pass
+        acc.server = (place, job, code, time.time())
+        kind = "a private server" if code else "its server"
+        self.log(f"Noted {kind} ({job[:8]}…), so a rejoin can go back to it.", acc)
+
     def _rejoin(self, acc, st, s):
         waits = (20, 45, 90, 120)
         try:
@@ -506,6 +530,16 @@ class Engine:
                     self.log("Can't rejoin from here (no launcher).", acc, "error")
                     return
                 ok = False
+                acc.join_server = ()
+                srv = acc.server
+                if (attempt == 1 and s.get("rejoin_same_server", True) and srv
+                        and time.time() - srv[3] <= SERVER_FRESH):
+                    acc.join_server = srv
+                    self.log("Trying to rejoin the same " + ("private server" if srv[2] else "server")
+                             + " it was in.", acc)
+                elif attempt == 2 and srv:
+                    self.log("Couldn't get back into the same server, so joining normally.", acc, "warn")
+                    acc.server = ()
                 if self.relaunch(acc):
                     acc.status = "Loading game..."
                     loaded = route.wait_loaded(acc.hwnd, 150, self._stop.is_set)
@@ -619,6 +653,9 @@ class Engine:
         if st.pending_return:
             st.pending_return = False
             return [("return",)]
+        if s.get("rejoin_same_server", True) and now >= st.next_server and now - st.born >= 60:
+            st.next_server = now + SERVER_EVERY
+            threading.Thread(target=self._note_server, args=(acc,), daemon=True).start()
         if (f.get("rejoin", True) and float(s.get("rejoin_check_s", 20)) > 0
                 and now >= st.next_disc_check):
             st.next_disc_check = now + max(5.0, float(s.get("rejoin_check_s", 20)))

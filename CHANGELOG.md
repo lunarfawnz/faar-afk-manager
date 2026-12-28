@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- New: "Rejoin the same server" (Settings > Game, on by default). While an account is in game, the app notes which server it's in every couple of minutes. When it needs to rejoin, its first try goes back to that exact server instead of a random one. That works for public servers, and for private servers your account can see on the game's Servers page (your own, or a friend's you have access to), even if you joined without a link. If that server is full, closed or won't let you in, the next try joins normally.
+
 ## v1.6.5
 
 - Fixed: a character's star row over a red background (like the Hell's Gates event floor) could be read as a red mutation tag, or as an unreadable "Mutated" tag. When the star row sits right on top of the slot, the app now knows there's no tag, whatever colour is behind it. This also skips the slow text reader for those slots.

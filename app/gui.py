@@ -996,8 +996,15 @@ class App(ctk.CTk):
                 self.apply_graphics(quiet=True, fps=False)
                 self._fps_before_launch(acc)
                 acc.status = "Rejoining..."
+                job = access = None
+                if acc.join_server:
+                    place, job, access = acc.join_server[0], acc.join_server[1], acc.join_server[2]
+                    if access:
+                        job = None
+                    link_code = None
                 acc.pid, acc.hwnd = roblox.launch(acc, place, status=lambda t: setattr(acc, "status", t),
-                                                  link_code=link_code, known_pids=self._known_pids)
+                                                  link_code=link_code, known_pids=self._known_pids,
+                                                  job_id=job, access_code=access)
                 self.log("Rejoined: Roblox window opened.", acc)
                 self._arrange_soon()
                 time.sleep(max(0.0, float(self.settings.get("launch_gap_s", 0))))
@@ -1867,6 +1874,10 @@ SETTINGS_FORM = [
         ("game_link", "Game or private server link", str,
          "A normal game link, or a private server link (either the …privateServerLinkCode=… kind or the "
          "roblox.com/share?code=…&type=Server kind). Every account joins it."),
+        ("rejoin_same_server", "Rejoin the same server", bool,
+         "When an account needs to rejoin, its first try goes back to the exact server it was in, including a "
+         "friend's private server you joined without a link (as long as your account can see that server on the "
+         "game's Servers page). If that server is full or gone, it joins normally."),
     ]),
     ("Windows", [
         ("monitor", "Put game windows on", "monitor",
