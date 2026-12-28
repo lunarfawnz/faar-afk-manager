@@ -1376,7 +1376,7 @@ class AccountCard(ctk.CTkFrame):
                 return
             place, job = got
             private = bool(acc.server and acc.server[1] == job and acc.server[2])
-            link = f"https://www.roblox.com/games/start?placeId={place}&gameInstanceId={job}"
+            link = f"roblox://experiences/start?placeId={place}&gameInstanceId={job}"
 
             def done():
                 self.app.clipboard_clear()
@@ -1385,6 +1385,8 @@ class AccountCard(ctk.CTkFrame):
                 note = ("Copied. This is a private server, so the link only works for people who already have "
                         "access to it." if private else "Copied. Anyone with the link can join this server, as "
                         "long as there's room.")
+                note += ("\n\nTo use it, paste it into your browser's address bar (or press Win+R, paste it and "
+                         "press Enter) and let it open Roblox. Discord doesn't make roblox:// links clickable.")
                 messagebox.showinfo("Server link copied", f"{note}\n\n{link}")
 
             self.app.ui(done)
