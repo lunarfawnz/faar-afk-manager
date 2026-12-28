@@ -1279,9 +1279,17 @@ class AccountCard(ctk.CTkFrame):
             self.eta.configure(text=text)
 
     def _refresh_uptime(self, alive):
-        text = ""
+        parts = []
         if alive and self.acc.pid:
-            text = "Running for " + stats.running_text(time.time() - stats.window_since(self.acc))
+            parts.append("Running for " + stats.running_text(time.time() - stats.window_since(self.acc)))
+        last = self.acc.last_rejoin
+        if last and time.time() - last[1] < 24 * 3600:
+            why = last[0]
+            if why.startswith("the Roblox window"):
+                why = "Roblox closed"
+            parts.append(f"Last rejoin: {why}, {stats.running_text(time.time() - last[1])} ago"
+                         .replace("under a minute ago", "just now"))
+        text = "   \u00b7   ".join(parts)
         if text != self.uptime.cget("text"):
             self.uptime.configure(text=text)
 
@@ -1340,6 +1348,7 @@ class AccountCard(ctk.CTkFrame):
         m.add_command(label="Link an open Roblox window", command=lambda: LinkWindowDialog(self.app, self.acc))
         m.add_command(label="Update cookie", command=lambda: AddAccountDialog(self.app, self.page))
         m.add_command(label="Refresh profile picture and name", command=self._refresh_profile)
+        m.add_command(label="Copy server link", command=self._copy_server)
         paused = self.acc.user_id in self.app.engine.paused_accounts
         m.add_command(label="Resume this account" if paused else "Pause this account only",
                       command=lambda: self.app.pause_account(self.acc))
@@ -1347,6 +1356,40 @@ class AccountCard(ctk.CTkFrame):
         m.add_separator()
         m.add_command(label="Remove account", command=self._remove)
         m.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
+
+    def _copy_server(self):
+        acc = self.acc
+        if not (acc.hwnd and win.is_window(acc.hwnd)):
+            messagebox.showinfo("Not in game", f"{acc.username} isn't in a server right now.")
+            return
+
+        def work():
+            try:
+                got = roblox.current_server(acc.cookie, acc.user_id)
+            except Exception as e:
+                self.app.ui(lambda: messagebox.showerror("Couldn't get the server", f"Couldn't reach Roblox: {e}"))
+                return
+            if not got:
+                self.app.ui(lambda: messagebox.showinfo(
+                    "No server found", "Roblox doesn't show this account in a server yet. If it just joined, try "
+                    "again in a minute."))
+                return
+            place, job = got
+            private = bool(acc.server and acc.server[1] == job and acc.server[2])
+            link = f"https://www.roblox.com/games/start?placeId={place}&gameInstanceId={job}"
+
+            def done():
+                self.app.clipboard_clear()
+                self.app.clipboard_append(link)
+                self.app.log(f"Copied the server link for {acc.username}.", acc)
+                note = ("Copied. This is a private server, so the link only works for people who already have "
+                        "access to it." if private else "Copied. Anyone with the link can join this server, as "
+                        "long as there's room.")
+                messagebox.showinfo("Server link copied", f"{note}\n\n{link}")
+
+            self.app.ui(done)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _refresh_profile(self):
         self.app.refresh_profiles([self.acc], manual=True)

@@ -113,6 +113,7 @@ class Account:
     status: str = "Offline"
     server: tuple = ()
     join_server: tuple = ()
+    last_rejoin: tuple = ()
 
     @property
     def cookie(self):
@@ -125,7 +126,7 @@ class Account:
 
     def to_json(self):
         d = asdict(self)
-        for k in ("pid", "hwnd", "status", "server", "join_server"):
+        for k in ("pid", "hwnd", "status", "server", "join_server", "last_rejoin"):
             d.pop(k, None)
         return d
 

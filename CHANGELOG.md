@@ -3,6 +3,8 @@
 ## Next
 
 - New: "Rejoin the same server" (Settings > Game, on by default). While an account is in game, the app notes which server it's in every couple of minutes. When it needs to rejoin, its first try goes back to that exact server instead of a random one. That works for public servers, and for private servers your account can see on the game's Servers page (your own, or a friend's you have access to), even if you joined without a link. If that server is full, closed or won't let you in, the next try joins normally a few seconds later, without the usual retry wait. If the server shut down (error 256 or 288), it skips straight to a normal join.
+- New: "Copy server link" in each account's ⋯ menu. It copies a link to the exact server that account is in (like roblox.com/games/start?placeId=…&gameInstanceId=…), so a friend can join you there. Private server links only work for people who already have access.
+- New: each account card shows its last rejoin and why, like "Last rejoin: error 277, 2h 01m ago", so an account that keeps dropping stands out. It's hidden after 24 hours.
 - New: click the version number at the bottom of the sidebar ("What's new") to see the full changelog in the app. It's included in the app, so it works offline.
 - Fixed: the "Update to vX.X.X" pop-up cut the patch notes off after a few lines. It's now a scrollable window with the full notes, and if you skipped versions it shows the notes for every version since yours, newest first.
 

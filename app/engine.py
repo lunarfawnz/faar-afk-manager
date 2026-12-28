@@ -468,6 +468,7 @@ class Engine:
                         "alone until you launch it.", acc)
             return
         st.hold = "rejoin"
+        acc.last_rejoin = (str(why), time.time())
         acc.status = f"Rejoining ({why})"
         self.daily.add(acc.user_id, "rejoin")
         if quiet:
