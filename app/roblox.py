@@ -168,7 +168,7 @@ def current_server(cookie, user_id):
     return None
 
 
-def private_access_code(cookie, place_id, job_id):
+def private_access_code(cookie, place_id, job_id, user_id=None):
     s = _session(cookie)
     cursor = ""
     for _ in range(5):
@@ -180,7 +180,11 @@ def private_access_code(cookie, place_id, job_id):
             return None
         data = r.json()
         for srv in data.get("data") or []:
-            if str(srv.get("id") or "") == str(job_id) and srv.get("accessCode"):
+            if not srv.get("accessCode"):
+                continue
+            ids = {str(p.get("id") or p.get("userId") or "") for p in (srv.get("players") or [])
+                   if isinstance(p, dict)}
+            if str(srv.get("id") or "") == str(job_id) or (user_id and str(user_id) in ids):
                 return str(srv["accessCode"])
         cursor = data.get("nextPageCursor") or ""
         if not cursor:

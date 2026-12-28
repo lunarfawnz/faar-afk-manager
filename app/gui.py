@@ -1375,16 +1375,26 @@ class AccountCard(ctk.CTkFrame):
                     "again in a minute."))
                 return
             place, job = got
-            private = bool(acc.server and acc.server[1] == job and acc.server[2])
-            link = f"roblox://experiences/start?placeId={place}&gameInstanceId={job}"
+            code = acc.server[2] if acc.server and acc.server[1] == job else None
+            if not code:
+                try:
+                    code = roblox.private_access_code(acc.cookie, place, job, acc.user_id)
+                except Exception:
+                    code = None
+            if code:
+                acc.server = (place, job, code, time.time())
+            private = bool(code)
+            link = (f"roblox://experiences/start?placeId={place}&accessCode={code}" if code
+                    else f"roblox://experiences/start?placeId={place}&gameInstanceId={job}")
 
             def done():
                 self.app.clipboard_clear()
                 self.app.clipboard_append(link)
                 self.app.log(f"Copied the server link for {acc.username}.", acc)
-                note = ("Copied. This is a private server, so the link only works for people who already have "
-                        "access to it." if private else "Copied. Anyone with the link can join this server, as "
-                        "long as there's room.")
+                note = ("Copied a private server link. It only works for people who already have access to "
+                        "this private server." if private else "Copied. Anyone with the link can join this "
+                        "server, as long as there's room. If it's a private server Roblox didn't list for this "
+                        "account, the link will say you don't have permission (error 524).")
                 note += ("\n\nTo use it, paste it into your browser's address bar (or press Win+R, paste it and "
                          "press Enter) and let it open Roblox. Discord doesn't make roblox:// links clickable.")
                 messagebox.showinfo("Server link copied", f"{note}\n\n{link}")

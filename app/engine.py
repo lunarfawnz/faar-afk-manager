@@ -506,7 +506,7 @@ class Engine:
             return
         code = None
         try:
-            code = roblox.private_access_code(acc.cookie, place, job)
+            code = roblox.private_access_code(acc.cookie, place, job, acc.user_id)
         except Exception:
             pass
         acc.server = (place, job, code, time.time())
