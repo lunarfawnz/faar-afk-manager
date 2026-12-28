@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_data_files
 
-datas = [('tessdata', 'tessdata'), ('assets', 'assets'), ('build_tess', 'tesseract')]
+datas = [('tessdata', 'tessdata'), ('assets', 'assets'), ('build_tess', 'tesseract'), ('CHANGELOG.md', '.')]
 datas += collect_data_files('customtkinter')
 
 

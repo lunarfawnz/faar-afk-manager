@@ -97,6 +97,7 @@ echo Building, this takes a few minutes...
   --collect-data customtkinter ^
   --add-data "%SRC%tessdata;tessdata" ^
   --add-data "%SRC%assets;assets" ^
+  --add-data "%SRC%CHANGELOG.md;." ^
   --add-data "%SRC%app\web;app\web" ^
   --add-data "%OUT%\tess;tesseract" ^
   --add-data "%OUT%\community;community" ^

@@ -221,18 +221,28 @@ class App(ctk.CTk):
         info = self._update_info
         if not info:
             return
-        notes = (info.get("notes") or "").strip()
-        if len(notes) > 500:
-            notes = notes[:500] + "\u2026"
-        msg = f"Update to v{info['version']}?\n\n{notes}" if notes else f"Update to v{info['version']}?"
-        if update.is_frozen():
-            msg += "\n\nThe app will close, swap in the new version, and reopen."
-        else:
-            msg += "\n\nThe app's files will be updated; restart to apply."
-        if not messagebox.askyesno("Update available", msg):
-            return
+        how = ("The app will close, swap in the new version, and reopen." if update.is_frozen()
+               else "The app's files will be updated; restart to apply.")
+        dlg = ChangelogDialog(self, f"Update to v{info['version']}", "Loading the patch notes\u2026",
+                              footer=how, action=("Update now", lambda: self._start_update(info)))
+
+        def load():
+            got = update.notes_since()
+            if not got and info.get("notes"):
+                got = [(info["version"], info["notes"])]
+            text = "\n\n".join(f"## v{v}\n\n{body}" for v, body in got) or "No patch notes were written for this one."
+            self.ui(lambda: dlg.winfo_exists() and dlg.set_text(text))
+
+        threading.Thread(target=load, daemon=True).start()
+
+    def _start_update(self, info):
         self.update_btn.configure(text="Updating\u2026", state="disabled")
         threading.Thread(target=self._run_update, args=(info,), daemon=True).start()
+
+    def show_changelog(self):
+        text = update.local_changelog().replace("# Changelog", "", 1).strip()
+        ChangelogDialog(self, f"What's new in FAAR Manager v{__version__}",
+                        text or "The changelog isn't included in this copy of the app.")
 
     def _run_update(self, info):
         try:
@@ -759,8 +769,12 @@ class App(ctk.CTk):
             row=0, column=0, sticky="ew", padx=(0, 4))
         ghost_button(links, "Discord", lambda: webbrowser.open(DISCORD_URL)).grid(
             row=0, column=1, sticky="ew", padx=(4, 0))
-        ctk.CTkLabel(sb, text=f"v{__version__}", font=F(11), text_color=MUTED).grid(
-            row=16, column=0, pady=(0, 14))
+        ver = ctk.CTkLabel(sb, text=f"v{__version__}  \u00b7  What's new", font=F(11), text_color=MUTED,
+                           cursor="hand2")
+        ver.grid(row=16, column=0, pady=(0, 14))
+        ver.bind("<Button-1>", lambda e: self.show_changelog())
+        ver.bind("<Enter>", lambda e: ver.configure(text_color=TEXT))
+        ver.bind("<Leave>", lambda e: ver.configure(text_color=MUTED))
 
     def refresh_profiles(self, accs, manual=False):
         if not accs:
@@ -2482,6 +2496,75 @@ def draw_boxes_jpeg(img, boxes, width=1280):
         pic = cv2.resize(pic, (width, int(h * width / w)), interpolation=cv2.INTER_AREA)
     ok, buf = cv2.imencode(".jpg", pic, [cv2.IMWRITE_JPEG_QUALITY, 85])
     return buf.tobytes() if ok else None
+
+
+class ChangelogDialog(ctk.CTkToplevel):
+    def __init__(self, app, title, text, footer="", action=None):
+        super().__init__(app)
+        self.title(title)
+        self.configure(fg_color=PANEL)
+        self.transient(app)
+        self.geometry("720x620")
+        self.minsize(480, 360)
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(1, weight=1)
+        ctk.CTkLabel(self, text=title, font=F(18, "bold"), text_color=TEXT, anchor="w").grid(
+            row=0, column=0, sticky="ew", padx=20, pady=(16, 8))
+        self.box = ctk.CTkTextbox(self, fg_color=CARD, text_color=TEXT, border_width=1, border_color=BORDER,
+                                  corner_radius=12, wrap="word", font=F(13))
+        self.box.grid(row=1, column=0, sticky="nsew", padx=20)
+        tb = self.box._textbox
+        tb.tag_configure("h2", font=("Segoe UI", 15, "bold"), foreground=TEXT, spacing1=14, spacing3=6)
+        tb.tag_configure("h3", font=("Segoe UI", 13, "bold"), foreground=TEXT, spacing1=8, spacing3=2)
+        tb.tag_configure("li", lmargin1=8, lmargin2=26, spacing3=5)
+        tb.tag_configure("p", spacing3=6)
+        tb.tag_configure("b", font=("Segoe UI", 13, "bold"))
+        tb.tag_configure("code", font=("Consolas", 12), foreground=MUTED)
+        bar = ctk.CTkFrame(self, fg_color="transparent")
+        bar.grid(row=2, column=0, sticky="ew", padx=20, pady=14)
+        bar.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(bar, text=footer, font=F(12), text_color=MUTED, anchor="w", justify="left",
+                     wraplength=420).grid(row=0, column=0, sticky="w")
+        col = 1
+        if action:
+            label, fn = action
+            pill_button(bar, label, lambda: (self.destroy(), fn()), width=130).grid(row=0, column=col, padx=(8, 0))
+            col += 1
+        ghost_button(bar, "Later" if action else "Close", self.destroy).grid(row=0, column=col, padx=(8, 0))
+        self.set_text(text)
+        self.after(50, self.focus_force)
+
+    def set_text(self, text):
+        tb = self.box._textbox
+        self.box.configure(state="normal")
+        self.box.delete("1.0", "end")
+        for raw in str(text).replace("\r\n", "\n").split("\n"):
+            line = raw.rstrip()
+            if not line.strip():
+                continue
+            if line.startswith("### "):
+                self._insert(line[4:], "h3")
+            elif line.startswith("## ") or line.startswith("# "):
+                self._insert(line.lstrip("#").strip(), "h2")
+            elif re.match(r"^\s*[-*] ", line):
+                self._insert("\u2022  " + re.sub(r"^\s*[-*] ", "", line), "li")
+            else:
+                self._insert(line, "p")
+        self.box.configure(state="disabled")
+        tb.yview_moveto(0)
+
+    def _insert(self, line, tag):
+        tb = self.box._textbox
+        for i, part in enumerate(re.split(r"(\*\*[^*]+\*\*|`[^`]+`)", line)):
+            if not part:
+                continue
+            if part.startswith("**") and part.endswith("**"):
+                tb.insert("end", part[2:-2], (tag, "b"))
+            elif part.startswith("`") and part.endswith("`"):
+                tb.insert("end", part[1:-1], (tag, "code"))
+            else:
+                tb.insert("end", part, tag)
+        tb.insert("end", "\n", tag)
 
 
 class PreviewDialog(ctk.CTkToplevel):

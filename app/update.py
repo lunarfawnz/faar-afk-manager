@@ -59,6 +59,39 @@ def check():
         return None
 
 
+API_RELEASES = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
+
+
+def notes_since(current=__version__):
+    try:
+        r = requests.get(API_RELEASES, timeout=TIMEOUT, headers={"Accept": "application/vnd.github+json"})
+        if r.status_code != 200:
+            return []
+        out = []
+        for rel in r.json():
+            if rel.get("draft") or rel.get("prerelease"):
+                continue
+            tag = rel.get("tag_name") or ""
+            if is_newer(tag, current):
+                out.append((re.sub(r"^v", "", tag), (rel.get("body") or "").strip()))
+        out.sort(key=lambda x: _nums(x[0]), reverse=True)
+        return out
+    except Exception:
+        return []
+
+
+def local_changelog():
+    base = getattr(sys, "_MEIPASS", None) or _app_dir()
+    for path in (os.path.join(base, "CHANGELOG.md"), os.path.join(_app_dir(), "CHANGELOG.md")):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            continue
+        return re.sub(r"(?ms)^## Next\s*$.*?(?=^## |\Z)", "", text)
+    return ""
+
+
 def _download(url, dest, progress=None):
     with requests.get(url, stream=True, timeout=TIMEOUT * 3) as r:
         r.raise_for_status()
