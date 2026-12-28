@@ -24,6 +24,7 @@ def free_ram_mb():
 
 VERIFY_AFTER_BLIND = 180
 SERVER_EVERY = 120
+SERVER_GONE = ("error 256", "error 288")
 SERVER_FRESH = 3600
 VERIFY_SETTLE = 1.5
 PRESS_SETTLE = 6.0
@@ -478,6 +479,8 @@ class Engine:
             extra = ", the server was shut down" if why == "error 256" else ""
             self.log(f"Disconnected ({why}{extra}). Rejoining.", acc, "warn")
             self.notify("disconnects", "Disconnected", f"{why}{extra}. Rejoining.", acc)
+        if why in SERVER_GONE:
+            acc.server = ()
         threading.Thread(target=self._rejoin, args=(acc, st, s), daemon=True).start()
 
     def _sleep(self, secs):
@@ -566,6 +569,11 @@ class Engine:
                     return
                 if attempt > len(waits):
                     break
+                if acc.join_server:
+                    acc.status = "Same server didn't work, joining normally"
+                    if not self._sleep(3):
+                        return
+                    continue
                 wait = waits[attempt - 1]
                 acc.status = f"Rejoin failed, retrying in {wait}s"
                 self.log(f"Rejoin attempt {attempt} failed. Trying again in {wait}s "

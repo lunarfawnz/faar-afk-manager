@@ -2,7 +2,6 @@ import json
 import os
 import struct
 import threading
-import time
 import uuid
 
 APP_ID = "1580566888415625278"

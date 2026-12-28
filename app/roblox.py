@@ -422,7 +422,6 @@ def _kill(pid):
 
 
 def close(account, wait_s=10):
-    import time
     import psutil
     pids = {account.pid} if account.pid else set()
     try:

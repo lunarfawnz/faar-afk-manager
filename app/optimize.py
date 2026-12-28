@@ -4,7 +4,6 @@ import os
 import re
 import sys
 
-from . import win
 
 IS_WIN = sys.platform == "win32"
 
