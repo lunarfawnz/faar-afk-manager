@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- New: "Launch into the same server as your other accounts" (Settings > Game, on by default). When you launch an account while others are already in game, it joins the server they're in instead of using your game link: a public server by its id, or a private server by its access code if the new account has access. If they're split across servers, it picks the one most of them are in. If it can't get in, the next rejoin uses your game link as usual.
+
 ## v1.7.0
 
 - New: "Rejoin the same server" (Settings > Game, on by default). While an account is in game, the app notes which server it's in every couple of minutes. When it needs to rejoin, its first try goes back to that exact server instead of a random one. That works for public servers, and for private servers your account can see on the game's Servers page (your own, or a friend's you have access to), even if you joined without a link. If that server is full, closed or won't let you in, the next try joins normally a few seconds later, without the usual retry wait. If the server shut down (error 256 or 288), it skips straight to a normal join.

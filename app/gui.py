@@ -970,8 +970,16 @@ class App(ctk.CTk):
                         continue
                     self._fps_before_launch(a)
                     a.status = "Starting Roblox..."
+                    go_place, go_link, go_job, go_code = place, link_code, None, None
+                    shared = self._shared_server(exclude={a.user_id}) if self.settings.get(
+                        "launch_same_server", True) else None
+                    if shared:
+                        go_place, go_link = shared[0], None
+                        go_job, go_code = (None, shared[2]) if shared[2] else (shared[1], None)
+                        self.log("Joining the " + ("private server" if shared[2] else "server")
+                                 + " your other accounts are in.", a)
                     try:
-                        p = roblox.start(a, place, link_code)
+                        p = roblox.start(a, go_place, go_link, go_job, go_code)
                         self._fps_pending = (p, self._fps_cap_now)
                     except Exception as e:
                         a.status = "Failed"
@@ -987,6 +995,34 @@ class App(ctk.CTk):
                             time.sleep(0.2)
 
         threading.Thread(target=run, daemon=True).start()
+
+    def _shared_server(self, exclude=()):
+        now = time.time()
+        running = [x for x in self.accounts if x.user_id not in exclude and x.hwnd and win.is_window(x.hwnd)]
+        if not running:
+            return None
+        fresh = [x.server for x in running if x.server and now - x.server[3] <= engine.SERVER_FRESH]
+        if not fresh:
+            for x in running[:2]:
+                try:
+                    got = roblox.current_server(x.cookie, x.user_id)
+                except Exception:
+                    continue
+                if not got:
+                    continue
+                code = None
+                try:
+                    code = roblox.private_access_code(x.cookie, got[0], got[1], x.user_id)
+                except Exception:
+                    pass
+                x.server = (got[0], got[1], code, now)
+                fresh.append(x.server)
+                break
+        if not fresh:
+            return None
+        jobs = [f[1] for f in fresh]
+        best = max(fresh, key=lambda f: (jobs.count(f[1]), bool(f[2]), f[3]))
+        return best
 
     def _set_icon(self):
         base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1943,6 +1979,10 @@ SETTINGS_FORM = [
         ("game_link", "Game or private server link", str,
          "A normal game link, or a private server link (either the …privateServerLinkCode=… kind or the "
          "roblox.com/share?code=…&type=Server kind). Every account joins it."),
+        ("launch_same_server", "Launch into the same server as your other accounts", bool,
+         "When you launch an account while others are already in game, it joins the server they're in "
+         "(public, or a private server it has access to) instead of using the link above. If it can't get in, "
+         "a rejoin uses the link above."),
         ("rejoin_same_server", "Rejoin the same server", bool,
          "When an account needs to rejoin, its first try goes back to the exact server it was in, including a "
          "friend's private server you joined without a link (as long as your account can see that server on the "
