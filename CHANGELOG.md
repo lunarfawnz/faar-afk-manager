@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## v1.7.0
 
 - New: "Rejoin the same server" (Settings > Game, on by default). While an account is in game, the app notes which server it's in every couple of minutes. When it needs to rejoin, its first try goes back to that exact server instead of a random one. That works for public servers, and for private servers your account can see on the game's Servers page (your own, or a friend's you have access to), even if you joined without a link. If that server is full, closed or won't let you in, the next try joins normally a few seconds later, without the usual retry wait. If the server shut down (error 256 or 288), it skips straight to a normal join.
 - New: "Copy server link" in each account's ⋯ menu. It copies a link to the exact server that account is in (like roblox.com/games/start?placeId=…&gameInstanceId=…), so a friend can join you there. Private server links only work for people who already have access.
