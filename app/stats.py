@@ -78,10 +78,15 @@ def summary_lines(daily, names, date=None):
     tot = daily.totals(date)
     parts = [f"{label} {tot[k]}" for k, label in COUNTERS if tot.get(k)]
     lines = [", ".join(parts) if parts else "Nothing counted today."]
-    for uid, row in daily.day(date).items():
+    day = daily.day(date)
+    for uid, row in day.items():
         rare = [f"{label} {row[k]}" for k, label in COUNTERS[:5] if row.get(k)]
         if rare:
             lines.append(f"{names.get(uid, uid)}: " + ", ".join(rare))
+    if tot.get("rejoin"):
+        counts = {uid: int(day.get(uid, {}).get("rejoin", 0)) for uid in set(names) | set(day)}
+        shown = sorted(counts.items(), key=lambda kv: (-kv[1], str(names.get(kv[0], kv[0]))))
+        lines.append("Rejoins today: " + ", ".join(f"{names.get(uid, uid)} {n}" for uid, n in shown))
     return lines
 
 

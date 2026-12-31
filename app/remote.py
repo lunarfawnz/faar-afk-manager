@@ -33,6 +33,7 @@ KINDS = {
     "rare_apex": "Apex catches",
     "rare_transcendent": "Transcendent catches",
     "summary": "Daily summary",
+    "update": "App updates",
 }
 CURRENT = None
 QUIET_KINDS = ("needs_you", "disconnects")
@@ -480,6 +481,14 @@ def _handler(remote):
                 if not jpg:
                     return self._send(404, {"error": "No picture."})
                 return self._send(200, jpg, "image/jpeg")
+            if path == "/api/serverlink":
+                acc = app.find_account(int(data.get("id", 0)))
+                if not acc:
+                    return self._send(404, {"error": "No such account."})
+                link, kind = app.phone_server_link(acc)
+                if not link:
+                    return self._send(400, {"error": kind})
+                return self._send(200, {"link": link, "private": kind == "private"})
             if path == "/api/settings":
                 return self._send(200, {"sections": remote.app.phone_settings()})
             if path == "/api/cash":

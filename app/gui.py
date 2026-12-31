@@ -212,6 +212,14 @@ class App(ctk.CTk):
         if info and info.get("newer"):
             self._update_info = info
             self.ui(lambda: self._show_update_button(info["version"]))
+            if self.settings.get("update_notified") != info["version"]:
+                self.settings["update_notified"] = info["version"]
+                save_settings(self.settings)
+                try:
+                    self.remote.notify("update", f"FAAR Manager v{info['version']} is out",
+                                       "Open the app on your PC and click Update to get it.")
+                except Exception:
+                    pass
 
     def _show_update_button(self, version):
         self.update_btn.configure(text=f"\u2191  Update to v{version}")
@@ -579,6 +587,17 @@ class App(ctk.CTk):
 
     def save_settings_now(self):
         save_settings(self.settings)
+
+    def phone_server_link(self, acc):
+        if not (acc.hwnd and win.is_window(acc.hwnd)):
+            return None, f"{acc.username} isn't in a server right now."
+        try:
+            srv = self.server_of(acc)
+        except Exception as e:
+            return None, f"Couldn't reach Roblox: {e}"
+        if not srv:
+            return None, "Roblox doesn't show this account in a server yet. Try again in a minute."
+        return self.server_link(srv), ("private" if srv[2] else "public")
 
     def phone_test(self, acc):
         if not (acc.hwnd and win.is_window(acc.hwnd)):
@@ -1024,6 +1043,52 @@ class App(ctk.CTk):
         best = max(fresh, key=lambda f: (jobs.count(f[1]), bool(f[2]), f[3]))
         return best
 
+    def server_of(self, acc):
+        got = roblox.current_server(acc.cookie, acc.user_id)
+        if not got:
+            return None
+        place, job = got
+        code = acc.server[2] if acc.server and acc.server[1] == job else None
+        if not code:
+            try:
+                code = roblox.private_access_code(acc.cookie, place, job, acc.user_id)
+            except Exception:
+                code = None
+        acc.server = (place, job, code, time.time())
+        return acc.server
+
+    def server_link(self, srv):
+        place, job, code = srv[0], srv[1], srv[2]
+        return (f"roblox://experiences/start?placeId={place}&accessCode={code}" if code
+                else f"roblox://experiences/start?placeId={place}&gameInstanceId={job}")
+
+    def move_accounts(self, accs, target, why):
+        def run():
+            for acc in accs:
+                st = self.engine.states.get(acc.user_id)
+                if st is not None:
+                    st.hold = "rejoin"
+                acc.status = "Moving to the server..."
+                self.log(why, acc)
+                try:
+                    roblox.close(acc)
+                except Exception:
+                    pass
+                acc.hwnd, acc.pid = 0, 0
+                acc.join_server = target
+                ok = self.relaunch_blocking(acc)
+                acc.join_server = ()
+                if ok:
+                    if st is not None:
+                        new = self.engine._new_state(self.settings)
+                        new.pending_return = True
+                        self.engine.states[acc.user_id] = new
+                    acc.status = "In game"
+                elif st is not None:
+                    st.hold = ""
+
+        threading.Thread(target=run, daemon=True).start()
+
     def _set_icon(self):
         base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         ico = os.path.join(base, "assets", "icon.ico")
@@ -1051,7 +1116,7 @@ class App(ctk.CTk):
                     place, job, access = acc.join_server[0], acc.join_server[1], acc.join_server[2]
                     if access:
                         job = None
-                    link_code = None
+                    link_code = acc.join_server[4] if len(acc.join_server) > 4 else None
                 acc.pid, acc.hwnd = roblox.launch(acc, place, status=lambda t: setattr(acc, "status", t),
                                                   link_code=link_code, known_pids=self._known_pids,
                                                   job_id=job, access_code=access)
@@ -1385,6 +1450,8 @@ class AccountCard(ctk.CTkFrame):
         m.add_command(label="Update cookie", command=lambda: AddAccountDialog(self.app, self.page))
         m.add_command(label="Refresh profile picture and name", command=self._refresh_profile)
         m.add_command(label="Copy server link", command=self._copy_server)
+        m.add_command(label="Bring all accounts to this server", command=self._bring_all)
+        m.add_command(label="Join a server link\u2026", command=self._join_link)
         paused = self.acc.user_id in self.app.engine.paused_accounts
         m.add_command(label="Resume this account" if paused else "Pause this account only",
                       command=lambda: self.app.pause_account(self.acc))
@@ -1401,34 +1468,23 @@ class AccountCard(ctk.CTkFrame):
 
         def work():
             try:
-                got = roblox.current_server(acc.cookie, acc.user_id)
+                srv = self.app.server_of(acc)
             except Exception as e:
                 self.app.ui(lambda: messagebox.showerror("Couldn't get the server", f"Couldn't reach Roblox: {e}"))
                 return
-            if not got:
+            if not srv:
                 self.app.ui(lambda: messagebox.showinfo(
                     "No server found", "Roblox doesn't show this account in a server yet. If it just joined, try "
                     "again in a minute."))
                 return
-            place, job = got
-            code = acc.server[2] if acc.server and acc.server[1] == job else None
-            if not code:
-                try:
-                    code = roblox.private_access_code(acc.cookie, place, job, acc.user_id)
-                except Exception:
-                    code = None
-            if code:
-                acc.server = (place, job, code, time.time())
-            private = bool(code)
-            link = (f"roblox://experiences/start?placeId={place}&accessCode={code}" if code
-                    else f"roblox://experiences/start?placeId={place}&gameInstanceId={job}")
+            link = self.app.server_link(srv)
 
             def done():
                 self.app.clipboard_clear()
                 self.app.clipboard_append(link)
                 self.app.log(f"Copied the server link for {acc.username}.", acc)
                 note = ("Copied a private server link. It only works for people who already have access to "
-                        "this private server." if private else "Copied. Anyone with the link can join this "
+                        "this private server." if srv[2] else "Copied. Anyone with the link can join this "
                         "server, as long as there's room. If it's a private server Roblox didn't list for this "
                         "account, the link will say you don't have permission (error 524).")
                 note += ("\n\nTo use it, paste it into your browser's address bar (or press Win+R, paste it and "
@@ -1436,6 +1492,74 @@ class AccountCard(ctk.CTkFrame):
                 messagebox.showinfo("Server link copied", f"{note}\n\n{link}")
 
             self.app.ui(done)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _bring_all(self):
+        acc = self.acc
+        if not (acc.hwnd and win.is_window(acc.hwnd)):
+            messagebox.showinfo("Not in game", f"{acc.username} isn't in a server right now.")
+            return
+        others = [x for x in self.app.accounts if x is not acc and x.hwnd and win.is_window(x.hwnd)]
+        if not others:
+            messagebox.showinfo("No other accounts", "No other accounts are running.")
+            return
+
+        def work():
+            try:
+                srv = self.app.server_of(acc)
+            except Exception as e:
+                self.app.ui(lambda: messagebox.showerror("Couldn't get the server", f"Couldn't reach Roblox: {e}"))
+                return
+            if not srv:
+                self.app.ui(lambda: messagebox.showinfo(
+                    "No server found", "Roblox doesn't show this account in a server yet. Try again in a minute."))
+                return
+            moving = [x for x in others if not (x.server and x.server[1] == srv[1])]
+
+            def ask():
+                if not moving:
+                    messagebox.showinfo("Already there", "All your running accounts are already in this server.")
+                    return
+                names = ", ".join(x.username for x in moving)
+                kind = "private server" if srv[2] else "server"
+                if not messagebox.askyesno("Bring accounts here",
+                                           f"Close and rejoin {len(moving)} account(s) into {acc.username}'s "
+                                           f"{kind}?\n\n{names}"):
+                    return
+                self.app.move_accounts(moving, srv, f"Moving to {acc.username}'s {kind}.")
+
+            self.app.ui(ask)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _join_link(self):
+        acc = self.acc
+        dlg = ctk.CTkInputDialog(title="Join a server link",
+                                 text="Paste a server link (roblox://…gameInstanceId=…), a private server link or "
+                                      "a game link:")
+        link = (dlg.get_input() or "").strip()
+        if not link:
+            return
+        others = [x for x in self.app.accounts if x is not acc and x.hwnd and win.is_window(x.hwnd)]
+        everyone = False
+        if others:
+            pick = messagebox.askyesnocancel(
+                "Who should join?", f"Send all running accounts there too?\n\nYes: {acc.username} and the "
+                f"{len(others)} other running account(s)\nNo: only {acc.username}")
+            if pick is None:
+                return
+            everyone = pick
+
+        def work():
+            try:
+                place, job, code, link_code = roblox.parse_join_link(link, acc.cookie)
+            except Exception as e:
+                self.app.ui(lambda: messagebox.showerror("Couldn't use that link", str(e)))
+                return
+            target = (place, job, code, time.time(), link_code)
+            accs = [acc] + (others if everyone else [])
+            self.app.move_accounts(accs, target, "Joining the pasted server link.")
 
         threading.Thread(target=work, daemon=True).start()
 

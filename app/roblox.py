@@ -146,6 +146,24 @@ def resolve_link(link, cookie=None):
     return place_id, (code.group(1) if code else None), name
 
 
+def parse_join_link(link, cookie=None):
+    link = str(link or "").strip()
+    if not link:
+        raise RobloxError("Paste a link first.")
+    q = urllib.parse.unquote(link)
+    job = re.search(r"(?:gameInstanceId|gameId)=([0-9a-fA-F-]{36})", q)
+    access = re.search(r"accessCode=([0-9a-fA-F-]{36})", q)
+    place = re.search(r"placeId=(\d+)", q) or re.search(r"/games/(\d+)", q)
+    if access and place:
+        return int(place.group(1)), None, access.group(1), None
+    if job and place:
+        return int(place.group(1)), job.group(1), None, None
+    if re.search(r"/share\?", q) or "privateServerLinkCode=" in q or place:
+        pid, code, _ = resolve_link(link, cookie)
+        return int(pid), None, None, code
+    raise RobloxError("That doesn't look like a Roblox game, server or private server link.")
+
+
 def _post_json(cookie, url, body):
     s = _session(cookie)
     s.headers.update({"Content-Type": "application/json"})

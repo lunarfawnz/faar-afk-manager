@@ -248,7 +248,9 @@ function renderAccounts() {
         <button data-act="rejoin" data-id="${a.id}">Rejoin</button>
         <button data-act="${a.paused ? "resume" : "pause"}" data-id="${a.id}" ${a.alive ? "" : "disabled"}>${a.paused ? "▶ Resume" : "⏸ Pause"}</button>
         <button data-shot="${a.id}" ${a.alive ? "" : "disabled"}>📷 View</button>
-        <button data-test="${a.id}" ${a.alive ? "" : "disabled"}>🔍 Test</button></div>
+        <button data-test="${a.id}" ${a.alive ? "" : "disabled"}>🔍 Test</button>
+        <button data-link="${a.id}" ${a.alive ? "" : "disabled"}>🔗 Server link</button></div>
+      <div class="hint hidden" data-linktext="${a.id}" style="word-break:break-all;user-select:all"></div>
       <div class="hint hidden" data-testtext="${a.id}" style="white-space:pre-wrap"></div>
       <div class="btns hidden" data-copybox="${a.id}"><button data-copy="${a.id}">📋 Copy result</button></div>
       <img class="shot" data-id="${a.id}" alt="">
@@ -287,6 +289,9 @@ function renderAccounts() {
     try { await api("/api/feature", { id: +b.dataset.id, key: b.dataset.feat, on }); }
     catch (e) { b.classList.toggle("on", !on); if (e.message !== "login") toast(e.message); }
   });
+  for (const [id, t] of Object.entries(linkTexts)) {
+    const el = box.querySelector(`[data-linktext="${id}"]`); if (el) { el.textContent = t; el.classList.remove("hidden"); }
+  }
   for (const id of testing) {
     const b = box.querySelector(`[data-test="${id}"]`); if (b) { b.disabled = true; b.textContent = "Testing…"; }
   }
@@ -298,6 +303,24 @@ function renderAccounts() {
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
       toast("Selected. Long-press to copy.");
     }
+  });
+  box.querySelectorAll("[data-link]").forEach((b) => b.onclick = async () => {
+    const id = b.dataset.link;
+    b.disabled = true; b.textContent = "Getting link…";
+    try {
+      const r = await api("/api/serverlink", { id: +id });
+      const el = $("#accounts").querySelector(`[data-linktext="${id}"]`);
+      if (el) {
+        el.textContent = r.link; el.classList.remove("hidden"); linkTexts[id] = r.link;
+      }
+      try { await navigator.clipboard.writeText(r.link); toast(r.private ? "Copied a private server link." : "Copied the server link."); }
+      catch (e) {
+        if (el) { const rg = document.createRange(); rg.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); }
+        toast("Selected. Long-press to copy.");
+      }
+    } catch (e) { if (e.message !== "login") toast(e.message); }
+    const nb = $("#accounts").querySelector(`[data-link="${id}"]`);
+    if (nb) { nb.disabled = false; nb.textContent = "🔗 Server link"; }
   });
   box.querySelectorAll("[data-test]").forEach((b) => b.onclick = async () => {
     const id = b.dataset.test;
@@ -340,6 +363,7 @@ function money(v) {
 }
 const openCharts = new Set();
 const testing = new Set();
+const linkTexts = {};
 async function drawChart(svg, id) {
   try {
     const pts = (await api("/api/cash?id=" + id)).points;
