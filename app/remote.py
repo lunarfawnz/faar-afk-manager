@@ -481,14 +481,6 @@ def _handler(remote):
                 if not jpg:
                     return self._send(404, {"error": "No picture."})
                 return self._send(200, jpg, "image/jpeg")
-            if path == "/api/serverlink":
-                acc = app.find_account(int(data.get("id", 0)))
-                if not acc:
-                    return self._send(404, {"error": "No such account."})
-                link, kind = app.phone_server_link(acc)
-                if not link:
-                    return self._send(400, {"error": kind})
-                return self._send(200, {"link": link, "private": kind == "private"})
             if path == "/api/settings":
                 return self._send(200, {"sections": remote.app.phone_settings()})
             if path == "/api/cash":
@@ -559,6 +551,14 @@ def _handler(remote):
                     return self._send(400, {"error": text})
                 import base64
                 return self._send(200, {"text": text, "img": base64.b64encode(jpeg).decode()})
+            if path == "/api/serverlink":
+                acc = app.find_account(int(data.get("id", 0)))
+                if not acc:
+                    return self._send(404, {"error": "No such account."})
+                link, kind = app.phone_server_link(acc)
+                if not link:
+                    return self._send(400, {"error": kind})
+                return self._send(200, {"link": link, "private": kind == "private"})
             if path == "/api/settings":
                 ok, msg = app.apply_phone_settings(data.get("changes"))
                 return self._send(200 if ok else 400, {"ok": ok, "msg": msg} if ok else {"error": msg})

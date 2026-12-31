@@ -1470,7 +1470,7 @@ class AccountCard(ctk.CTkFrame):
             try:
                 srv = self.app.server_of(acc)
             except Exception as e:
-                self.app.ui(lambda: messagebox.showerror("Couldn't get the server", f"Couldn't reach Roblox: {e}"))
+                self.app.ui(lambda e=e: messagebox.showerror("Couldn't get the server", f"Couldn't reach Roblox: {e}"))
                 return
             if not srv:
                 self.app.ui(lambda: messagebox.showinfo(
@@ -1509,7 +1509,7 @@ class AccountCard(ctk.CTkFrame):
             try:
                 srv = self.app.server_of(acc)
             except Exception as e:
-                self.app.ui(lambda: messagebox.showerror("Couldn't get the server", f"Couldn't reach Roblox: {e}"))
+                self.app.ui(lambda e=e: messagebox.showerror("Couldn't get the server", f"Couldn't reach Roblox: {e}"))
                 return
             if not srv:
                 self.app.ui(lambda: messagebox.showinfo(
@@ -1555,7 +1555,7 @@ class AccountCard(ctk.CTkFrame):
             try:
                 place, job, code, link_code = roblox.parse_join_link(link, acc.cookie)
             except Exception as e:
-                self.app.ui(lambda: messagebox.showerror("Couldn't use that link", str(e)))
+                self.app.ui(lambda e=e: messagebox.showerror("Couldn't use that link", str(e)))
                 return
             target = (place, job, code, time.time(), link_code)
             accs = [acc] + (others if everyone else [])

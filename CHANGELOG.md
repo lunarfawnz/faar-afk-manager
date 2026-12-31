@@ -8,6 +8,7 @@
 - New: "Server link" button on each account on the phone page. It gets the link to the server that account is in and copies it.
 - New: your phone gets one alert when a new FAAR Manager version is out. You can turn it off under "App updates" in the phone's notification settings.
 - New: the daily summary shows rejoins per account, like "Rejoins today: lunarfawnz 3, camiloxd123416 0".
+- Fixed: if Roblox couldn't be reached, "Copy server link" crashed instead of showing its "Couldn't reach Roblox" message.
 
 ## v1.7.0
 
