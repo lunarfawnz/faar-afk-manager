@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## v1.7.1
 
 - New: "Launch into the same server as your other accounts" (Settings > Game, on by default). When you launch an account while others are already in game, it joins the server they're in instead of using your game link: a public server by its id, or a private server by its access code if the new account has access. If they're split across servers, it picks the one most of them are in. If it can't get in, the next rejoin uses your game link as usual.
 - New: "Bring all accounts to this server" in each account's ⋯ menu. It closes and rejoins your other running accounts into that account's server (public, or private if they have access), after asking you first. Accounts already there are left alone.
